@@ -14,6 +14,24 @@
   let apiKey = (params.get('k') || '').trim();
   const roleOverride = (params.get('as') || '').trim();
 
+  // Декодируем живой API из Telegram Direct Link / Main Mini App (?startapp=s1_<base64url>)
+  function decodeStartParam(raw) {
+    if (!raw || !raw.startsWith('s1_')) return;
+    try {
+      const b64 = raw.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const decoded = atob(pad);
+      const sep = decoded.indexOf('|');
+      const u = (sep >= 0 ? decoded.slice(0, sep) : decoded).trim().replace(/\/+$/, '');
+      const k = (sep >= 0 ? decoded.slice(sep + 1) : '').trim();
+      if (u.startsWith('https://') && !apiBase) apiBase = u;
+      if (k && !apiKey) apiKey = k;
+    } catch (e) { /* noop */ }
+  }
+
+  const tgInitStart = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param) || '';
+  decodeStartParam(params.get('tgWebAppStartParam') || tgInitStart || '');
+
   if (!apiBase && location.protocol.startsWith('http') && !location.hostname.endsWith('github.io')) {
     apiBase = location.origin;
   }

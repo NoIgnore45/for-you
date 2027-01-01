@@ -4,6 +4,7 @@ Telegram-бот «Админ нашей любви» — закрытое про
 """
 from __future__ import annotations
 
+import base64
 import json
 import secrets
 import shutil
@@ -115,6 +116,38 @@ def build_live_app_url(base_url: str, api_url: str = "", api_key: str = "") -> s
     if api_key:
         qs["k"] = api_key
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(qs), parts.fragment))
+
+
+def encode_startapp_param(api_url: str = "", api_key: str = "") -> str:
+    """Кодирует живой URL API + ключ в безопасный параметр Telegram ?startapp=s1_... (до 512 символов)."""
+    clean_api = (api_url or "").strip().rstrip("/")
+    if not clean_api:
+        return "liza"
+    raw = f"{clean_api}|{api_key or ''}".encode("utf-8")
+    return "s1_" + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def build_tg_mini_app_link(bot_username: str, app_link: str, has_main_web_app: bool,
+                           api_url: str = "", api_key: str = "") -> str:
+    """
+    Возвращает ТОЛЬКО нативную Telegram-ссылку (никогда внешний github.io):
+      • Если включён Main Mini App или указан t.me/bot/shortname -> ?startapp=s1_... (открывает Mini App в 1 тап!)
+      • Иначе -> https://t.me/<bot>?start=open (остаётся внутри Telegram и сразу выдаёт кнопку Mini App).
+    """
+    param = encode_startapp_param(api_url, api_key)
+    uname = (bot_username or "").lstrip("@").strip()
+    if app_link and "t.me/" in app_link:
+        parts = urllib.parse.urlsplit(app_link)
+        qs = dict(urllib.parse.parse_qsl(parts.query))
+        if has_main_web_app or len([seg for seg in parts.path.split("/") if seg]) >= 2:
+            qs["startapp"] = param
+            qs.pop("start", None)
+            return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(qs), ""))
+    if has_main_web_app and uname:
+        return f"https://t.me/{uname}?startapp={param}"
+    if uname:
+        return f"https://t.me/{uname}?start=open"
+    return app_link
 
 
 def esc(s: str) -> str:
@@ -434,9 +467,13 @@ class LoveAdminBot:
         return build_live_app_url(self.cfg.app_url, self.api_url, self.cfg.api_key)
 
     def live_card_link(self) -> str:
-        if "t.me/" in self.cfg.app_link:
-            return self.cfg.app_link
-        return self.live_app_url()
+        return build_tg_mini_app_link(
+            self.me.get("username", ""),
+            self.cfg.app_link,
+            bool(self.me.get("has_main_web_app")),
+            self.api_url,
+            self.cfg.api_key,
+        )
 
     def notify(self, html_text: str, reply_markup: dict | None = None, target_chat: int | None = None) -> None:
         chat_id = target_chat or self.cfg.admin_id
@@ -799,12 +836,17 @@ def main() -> None:
                     bot.handle_update(upd)
                 except Exception as e:
                     print(f"⚠️  {e}")
-            if cfg.app_link == cfg.app_url and time.monotonic() - last_check > 30:
+            if not bot.me.get("has_main_web_app") and time.monotonic() - last_check > 10:
                 last_check = time.monotonic()
                 try:
                     bot.me.update(api.call("getMe", _timeout=8, _retries=1))
                     if apply_main_app_link(cfg, bot.me):
                         print(f"✨ Обнаружен Main Mini App: {cfg.app_link}")
+                        bot.notify(
+                            "✨ <b>Main Mini App подключён!</b>\nТеперь кнопка из <code>@silentaorta_bot</code> и «🎁 Карточка» открывают мини-апп в одно нажатие прямо в чате.",
+                            {"inline_keyboard": [[{"text": cfg.button_text, "url": bot.live_card_link()}]]},
+                            cfg.admin_id,
+                        )
                 except Exception:
                     pass
         except KeyboardInterrupt:

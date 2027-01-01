@@ -56,6 +56,18 @@ class BotLogicTests(unittest.TestCase):
         self.assertTrue(bot.apply_main_app_link(cfg, {"username": "b", "has_main_web_app": True}))
         self.assertEqual(cfg.app_link, "https://t.me/b?startapp=liza")
 
+    def test_startapp_mini_app_links_never_expose_raw_browser_url(self):
+        # Без Main Mini App — ссылка ведёт в бота внутри Telegram (?start=open), а не в браузер
+        u_no_main = bot.build_tg_mini_app_link("silentaorta_bot", "https://noignore45.github.io/for-you/", False, "https://abc.lhr.life", "sec123")
+        self.assertEqual(u_no_main, "https://t.me/silentaorta_bot?start=open")
+
+        # С Main Mini App — ссылка открывает нативный Mini App в 1 тап и передаёт живой API в startapp
+        u_main = bot.build_tg_mini_app_link("silentaorta_bot", "https://t.me/silentaorta_bot?startapp=liza", True, "https://abc.lhr.life", "sec123")
+        self.assertTrue(u_main.startswith("https://t.me/silentaorta_bot?startapp=s1_"))
+        param = urllib.parse.parse_qs(urllib.parse.urlsplit(u_main).query)["startapp"][0]
+        b64 = param[3:] + "=" * ((4 - len(param[3:]) % 4) % 4)
+        self.assertEqual(base64.urlsafe_b64decode(b64).decode("utf-8"), "https://abc.lhr.life|sec123")
+
     def test_env_and_bad_config(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / ".env"
