@@ -25,6 +25,15 @@ assert.strictEqual(yearLater.months, 0);
 assert.strictEqual(yearLater.days, 0);
 assert.strictEqual(yearLater.headline, '1 год');
 
+// 5 режимов интерактивного счётчика на главном экране
+const modes = G.calcCounterModes('2026-09-11', new Date(2027, 0, 1, 21, 30, 0));
+assert.strictEqual(modes.length, 5);
+assert.strictEqual(modes[0].main, '3 месяца и 21 день');
+assert(modes[1].main.includes('112'));
+assert(modes[2].main.includes('ударов сердца'));
+assert.strictEqual(modes[3].main, 'До 4 месяцев — 10 дней');
+assert.strictEqual(modes[4].main, 'До годовщины — 253 дня');
+
 // Склонения
 assert.strictEqual(G.plural(1, 'день', 'дня', 'дней'), 'день');
 assert.strictEqual(G.plural(2, 'день', 'дня', 'дней'), 'дня');

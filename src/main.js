@@ -174,6 +174,9 @@
   let ribbonDust = [];
   let sparks = [];
   let ripples = [];
+  let hubWaves = [];
+  let meteors = [];
+  let nextMeteorAt = 2.8;
   let t0 = 0, prevNow = 0, hiddenAt = 0, lastT = -1, titleN = -1;
   let starBurstDone = false;
   let hubStart = 0;
@@ -628,6 +631,54 @@
     sparks.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14 * power, life: 0.55 + Math.random() * 0.85, r: 2.2 + Math.random() * 3.8, kind: kind || 'gold' });
   }
 
+  function spawnMeteor(startX, startY) {
+    const x = typeof startX === 'number' ? startX : W * (0.18 + Math.random() * 0.72);
+    const y = typeof startY === 'number' ? startY : H * (0.04 + Math.random() * 0.28);
+    const ang = 2.38 + (Math.random() - 0.5) * 0.24; // мягко вниз-влево
+    const spd = 420 + Math.random() * 240;
+    meteors.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      len: 76 + Math.random() * 64,
+      life: 0.72 + Math.random() * 0.35,
+      maxLife: 1.0,
+    });
+    meteors[meteors.length - 1].maxLife = meteors[meteors.length - 1].life;
+  }
+
+  function spawnWave(x, y, kind) {
+    hubWaves.push({
+      x: typeof x === 'number' ? x : W / 2,
+      y: typeof y === 'number' ? y : H / 2,
+      r: 12,
+      maxR: Math.max(W, H) * 0.65,
+      life: 1,
+      kind: kind || 'gold',
+    });
+    if (hubWaves.length > 8) hubWaves.shift();
+  }
+
+  function burstHeart(clientX, clientY) {
+    const cx = typeof clientX === 'number' ? clientX : W / 2;
+    const cy = typeof clientY === 'number' ? clientY : H / 2;
+    const scale = Math.min(W, H) * 0.085;
+    for (let i = 0; i < HEART_PTS.length; i += 4) {
+      const [hx, hy] = HEART_PTS[i];
+      sparks.push({
+        x: cx + hx * scale * 0.35,
+        y: cy + hy * scale * 0.35,
+        z: 1,
+        vx: hx * scale * 2.1 + (Math.random() - 0.5) * 14,
+        vy: hy * scale * 2.1 - 16 + (Math.random() - 0.5) * 14,
+        life: 0.95 + Math.random() * 0.55,
+        r: 2.6 + Math.random() * 2.8,
+        kind: i % 8 === 0 ? 'gold' : 'rose',
+      });
+    }
+    spawnWave(cx, cy, 'rose');
+  }
+
   function updateSparks(t, dt) {
     if (mode === 'recap') {
       const sp = prog(t, T.spiral[0], T.spiral[1]);
@@ -643,7 +694,28 @@
         const sx = L.cx, sy = L.treeTop - L.heartSize * 0.54;
         for (let i = 0; i < 42; i++) spawnSpark(sx, sy, 1, 1.35, i % 4 === 0 ? 'rose' : 'gold');
       }
+    } else {
+      // В режиме Хаба периодически пролетают тихие падающие звёзды
+      if (t >= nextMeteorAt) {
+        spawnMeteor();
+        nextMeteorAt = t + 5.5 + Math.random() * 5.5;
+      }
     }
+    for (let i = 0; i < meteors.length; i++) {
+      const m = meteors[i];
+      m.life -= dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+    }
+    meteors = meteors.filter((m) => m.life > 0);
+
+    for (let i = 0; i < hubWaves.length; i++) {
+      const w = hubWaves[i];
+      w.r += (w.maxR - w.r) * Math.min(1, dt * 3.1) + 46 * dt;
+      w.life -= dt * 0.92;
+    }
+    hubWaves = hubWaves.filter((w) => w.life > 0);
+
     for (let i = 0; i < sparks.length; i++) {
       const s = sparks[i];
       s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
@@ -653,6 +725,54 @@
     if (sparks.length > 420) sparks.splice(0, sparks.length - 420);
     for (let i = 0; i < ripples.length; i++) { ripples[i].rad += 185 * dt; ripples[i].life -= dt * 1.15; }
     ripples = ripples.filter((r) => r.life > 0);
+  }
+
+  function drawHubAtmosphere() {
+    if (!meteors.length && !hubWaves.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < hubWaves.length; i++) {
+      const w = hubWaves[i];
+      const al = clamp(w.life, 0, 1);
+      const col = w.kind === 'rose' ? `201,110,127` : `214,184,137`;
+      ctx.strokeStyle = `rgba(${col},${(al * 0.34).toFixed(3)})`;
+      ctx.lineWidth = 1.4 + al * 1.8;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, TAU);
+      ctx.stroke();
+
+      const inner = Math.max(0, w.r - 24);
+      const gr = ctx.createRadialGradient(w.x, w.y, inner, w.x, w.y, w.r + 16);
+      gr.addColorStop(0, `rgba(${col},0)`);
+      gr.addColorStop(0.55, `rgba(${col},${(al * 0.08).toFixed(3)})`);
+      gr.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r + 16, 0, TAU);
+      ctx.fill();
+    }
+    for (let i = 0; i < meteors.length; i++) {
+      const m = meteors[i];
+      const p = clamp(m.life / m.maxLife, 0, 1);
+      const alpha = Math.sin(p * Math.PI) * 0.85;
+      const spd = Math.hypot(m.vx, m.vy) || 1;
+      const tx = m.x - (m.vx / spd) * m.len;
+      const ty = m.y - (m.vy / spd) * m.len;
+      const grad = ctx.createLinearGradient(tx, ty, m.x, m.y);
+      grad.addColorStop(0, 'rgba(214,184,137,0)');
+      grad.addColorStop(0.7, `rgba(214,184,137,${(alpha * 0.45).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(255,248,230,${alpha.toFixed(3)})`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(m.x, m.y);
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(SPRITES.starGold, m.x - 9, m.y - 9, 18, 18);
+    }
+    ctx.restore();
   }
 
   function drawSparks() {
@@ -780,6 +900,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     drawStars(t);
+    drawHubAtmosphere();
     drawSparks();
   }
 
@@ -910,6 +1031,9 @@
     openHub: () => setMode('hub'),
     applyDeckState: (st) => { if (deck && st) deck.applyServerState(st); },
     burst: burstAt,
+    burstHeart,
+    wave: spawnWave,
+    meteor: spawnMeteor,
     haptic,
     getMode: () => mode,
   };

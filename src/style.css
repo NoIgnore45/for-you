@@ -24,9 +24,10 @@ body.instant *, body.instant *::before, body.instant *::after {
   z-index: 40;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.45s ease;
+  transform: scale(1.025);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
-body.mode-recap .recap-layer { opacity: 1; }
+body.mode-recap .recap-layer { opacity: 1; transform: scale(1); }
 body.mode-hub .recap-layer { display: none; }
 
 .exit-recap {

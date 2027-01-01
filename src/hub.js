@@ -145,11 +145,31 @@
     const initSub = params.get('sub') || 'wishes';
     const dk = todayKey();
     const todayQuestion = getDailyQuestion(CFG.dailyQuestions);
+    const fortunesList = CFG.fortunes || [];
+    const initFortuneIdx = fortunesList.length
+      ? Math.abs(Math.floor(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 86400000)) % fortunesList.length
+      : 0;
+    const TABS = ['home', 'plans', 'together', 'cozy'];
 
     const state = {
       role: (accessInfo && accessInfo.role) || 'liza',
-      tab: ['home', 'plans', 'together', 'cozy'].includes(initTab) ? initTab : 'home',
+      tab: TABS.includes(initTab) ? initTab : 'home',
       planSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
+      navDir: 'none',
+      animateEntry: true,
+      animateSub: false,
+      counterMode: 0,
+      counterAnim: false,
+      pokeBubble: '',
+      pokeAnim: false,
+      pokeIdx: 0,
+      fortuneIdx: initFortuneIdx,
+      fortuneFlipped: params.get('fortune') === '1',
+      coinMode: 'who',
+      coinSpinning: false,
+      coinPrevDeg: 0,
+      coinDeg: 0,
+      coinResult: '',
       adminNote: '',
       noteEditOpen: false,
       noteDraft: '',
@@ -255,46 +275,67 @@
 
     /* ---------------- 4 чистые вкладки без нейрослопа ---------------- */
 
+    function sectionCls() {
+      if (!state.animateEntry) return 'hub-section';
+      if (state.navDir === 'right') return 'hub-section anim-in dir-right';
+      if (state.navDir === 'left') return 'hub-section anim-in dir-left';
+      return 'hub-section anim-in';
+    }
+
     function renderHome() {
       const greeting = getGreeting(new Date().getHours(), myName());
-      const cal = Gate ? Gate.calcCalendarTogether(state.startDate) : null;
+      const modes = Gate && Gate.calcCounterModes ? Gate.calcCounterModes(state.startDate) : [];
+      const curMode = modes.length ? modes[state.counterMode % modes.length] : null;
       const noteText = state.adminNote || CFG.defaultNote || '';
       const stK = state.statuses.kirill;
       const stL = state.statuses.liza;
       const mySt = state.statuses[state.role];
       const latestDoodle = state.doodles[0] || null;
       const d = state.daily;
+      const fortune = fortunesList.length ? fortunesList[state.fortuneIdx % fortunesList.length] : null;
+      const partnerRole = state.role === 'kirill' ? 'liza' : 'kirill';
+      const coinFront = state.coinMode === 'who' ? (CFG.names.kirill || 'Кирилл')[0] : 'Да';
+      const coinBack = state.coinMode === 'who' ? (CFG.names.liza || 'Лиза')[0] : 'Нет';
+
+      const renderPerson = (role, st) => {
+        const isPartner = role === partnerRole;
+        const name = CFG.names[role] || (role === 'kirill' ? 'Кирилл' : 'Лиза');
+        return `
+          <div class="pair-person${!isPartner ? ' me' : ' partner-tap'}${isPartner && state.pokeAnim ? ' poke-pop' : ''}"${isPartner ? ' data-hub="poke-partner" role="button" tabindex="0"' : ''}>
+            ${isPartner && state.pokeBubble ? `<span class="poke-bubble">${esc(state.pokeBubble)}</span>` : ''}
+            ${avatarHtml(role, 'av-md')}
+            <div class="pp-info">
+              <div class="pp-name">${esc(name)}${isPartner ? '<span class="tap-dot" aria-hidden="true"></span>' : ''}</div>
+              <div class="pp-status">${st ? esc(st.mood_label) : 'рядом'}</div>
+              ${st && st.note ? `<div class="pp-note">«${esc(st.note)}»</div>` : (isPartner ? '<div class="pp-hint">нажми · тук-тук</div>' : '')}
+            </div>
+          </div>
+        `;
+      };
 
       return `
-        <section class="hub-section fade-in">
-          <div class="editorial-hero">
+        <section class="${sectionCls()}">
+          <div class="editorial-hero stagger" style="--i:0">
             <h1 class="serif-title">${esc(greeting)}</h1>
-            ${cal ? `<div class="hero-counter" id="together-counter"><span>${esc(cal.headline)}</span><span class="dot-sep">·</span><span class="mono-dim">${esc(cal.since)}</span></div>` : ''}
+            ${curMode ? `
+              <button type="button" class="hero-counter${state.counterAnim ? ' flip-in' : ''}" id="together-counter" data-hub="cycle-counter" aria-label="Показать другой факт">
+                <span class="hc-main">${esc(curMode.main)}</span>
+                <span class="dot-sep">·</span>
+                <span class="mono-dim">${esc(curMode.sub)}</span>
+                <span class="hc-dots" aria-hidden="true">${modes.map((_, i) => `<i class="${i === (state.counterMode % modes.length) ? 'on' : ''}"></i>`).join('')}</span>
+              </button>
+            ` : ''}
           </div>
 
-          <!-- Двое: живые статусы обоих с аватарками -->
-          <div class="card">
+          <!-- Двое: живые статусы обоих + игривый «тук-тук» по аватарке партнёра -->
+          <div class="card stagger" style="--i:1">
             <div class="card-head-row">
               <span class="label">Сейчас</span>
-              <span class="hint-sm">обнови свой статус</span>
+              <span class="hint-sm">обнови статус или нажми на ${partnerRole === 'liza' ? 'Лизу' : 'Кирилла'}</span>
             </div>
             <div class="pair-grid">
-              <div class="pair-person${state.role === 'kirill' ? ' me' : ''}">
-                ${avatarHtml('kirill', 'av-md')}
-                <div class="pp-info">
-                  <div class="pp-name">${esc(CFG.names.kirill || 'Кирилл')}</div>
-                  <div class="pp-status">${stK ? esc(stK.mood_label) : 'рядом'}</div>
-                  ${stK && stK.note ? `<div class="pp-note">«${esc(stK.note)}»</div>` : ''}
-                </div>
-              </div>
-              <div class="pair-person${state.role === 'liza' ? ' me' : ''}">
-                ${avatarHtml('liza', 'av-md')}
-                <div class="pp-info">
-                  <div class="pp-name">${esc(CFG.names.liza || 'Лиза')}</div>
-                  <div class="pp-status">${stL ? esc(stL.mood_label) : 'рядом'}</div>
-                  ${stL && stL.note ? `<div class="pp-note">«${esc(stL.note)}»</div>` : ''}
-                </div>
-              </div>
+              ${renderPerson('kirill', stK)}
+              ${renderPerson('liza', stL)}
             </div>
             <div class="chip-row">
               ${(CFG.moods || []).map((m) => `
@@ -306,7 +347,7 @@
           </div>
 
           <!-- Записка дня -->
-          <div class="card card-paper">
+          <div class="card card-paper stagger" style="--i:2">
             <div class="card-head-row">
               <span class="label accent">Записка дня</span>
               ${state.role === 'kirill' ? `<button type="button" class="icon-btn" data-hub="toggle-note-edit" aria-label="Изменить">${ICO.edit}</button>` : ''}
@@ -319,8 +360,57 @@
             ` : `<p class="editorial-quote">${esc(noteText)}</p>`}
           </div>
 
+          <!-- 3D-карта «Знак дня» (нажми, чтобы перевернуть) -->
+          ${fortune ? `
+            <div class="fortune-wrap stagger" style="--i:3">
+              <div class="fortune-card${state.fortuneFlipped ? ' flipped' : ''}" id="fortune-card" data-hub="flip-fortune" role="button" tabindex="0">
+                <div class="fortune-face fortune-front">
+                  <div class="ff-top">
+                    <span class="label accent">Знак дня</span>
+                    <span class="mono-dim">переверни</span>
+                  </div>
+                  <div class="ff-center">
+                    <span class="ff-star" aria-hidden="true">${ICO.spark}</span>
+                    <div class="ff-title">Нажми, чтобы открыть</div>
+                    <div class="ff-sub">маленький знак или квест для нас двоих</div>
+                  </div>
+                </div>
+                <div class="fortune-face fortune-back">
+                  <div class="ff-top">
+                    <span class="label rose" id="fortune-tag">${esc(fortune.tag)}</span>
+                    <button type="button" class="link-btn" data-hub="next-fortune">ещё знак ↻</button>
+                  </div>
+                  <p class="ff-quote" id="fortune-quote">${esc(fortune.text)}</p>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- 3D Монетка для двоих (споры за секунду: Кирилл/Лиза или Да/Нет) -->
+          <div class="card coin-card stagger" style="--i:4">
+            <div class="coin-row">
+              <button type="button" class="coin-stage" data-hub="flip-coin" aria-label="Подбросить монетку">
+                <span class="coin-disc${state.coinSpinning ? ' spinning' : ''}" id="coin-disc" style="--coin-from:${state.coinPrevDeg}deg;--coin-to:${state.coinDeg}deg">
+                  <span class="coin-face cf-front">${esc(coinFront)}</span>
+                  <span class="coin-face cf-back">${esc(coinBack)}</span>
+                </span>
+              </button>
+              <div class="coin-body">
+                <div class="coin-head">
+                  <span class="label">Монетка</span>
+                  <div class="coin-modes">
+                    <button type="button" class="cm-btn${state.coinMode === 'who' ? ' on' : ''}" data-hub="coin-mode" data-mode="who">Кто?</button>
+                    <button type="button" class="cm-btn${state.coinMode === 'yesno' ? ' on' : ''}" data-hub="coin-mode" data-mode="yesno">Да·Нет</button>
+                  </div>
+                </div>
+                <div class="coin-verdict" id="coin-verdict">${state.coinSpinning ? 'летит в воздухе…' : (state.coinResult || (state.coinMode === 'who' ? 'Кто сегодня выбирает?' : 'Брось, чтобы решить'))}</div>
+              </div>
+              <button type="button" class="coin-go" data-hub="flip-coin">Бросить</button>
+            </div>
+          </div>
+
           <!-- Вопрос дня для двоих (слепое раскрытие) -->
-          <div class="card">
+          <div class="card stagger" style="--i:5">
             <div class="card-head-row">
               <span class="label">Вопрос дня для двоих</span>
               <span class="hint-sm">${d.both_answered ? 'открыто' : (d.my_answer ? 'ждём второй ответ' : 'отвечают оба')}</span>
@@ -350,8 +440,8 @@
             `}
           </div>
 
-          <!-- Прикосновение (4 спокойных жеста) -->
-          <div class="card">
+          <!-- Прикосновение (4 жеста + кнопка «Удержи, чтобы согреть») -->
+          <div class="card stagger" style="--i:6">
             <div class="card-head-row">
               <span class="label rose">Прикосновение</span>
               <span class="mono-dim">${state.hugs}</span>
@@ -361,11 +451,18 @@
                 <button type="button" class="gesture-btn" data-hub="gesture" data-label="${esc(g.label)}">${esc(g.label)}</button>
               `).join('')}
             </div>
+            <button type="button" class="hold-warmth-btn" id="hold-warmth-btn" style="--hold-p:0">
+              <span class="hw-fill" aria-hidden="true"></span>
+              <span class="hw-inner">
+                <span class="hw-ico" aria-hidden="true">${ICO.heart}</span>
+                <span class="hw-text">Удержи — отправить тёплую волну</span>
+              </span>
+            </button>
             ${state.gestureToast ? `<div class="soft-toast">${esc(state.gestureToast)}</div>` : ''}
           </div>
 
           ${latestDoodle ? `
-            <div class="card">
+            <div class="card stagger" style="--i:7">
               <div class="card-head-row">
                 <span class="label">Последний рисунок</span>
                 <button type="button" class="link-btn" data-hub="goto-tab" data-tab="together">нарисовать →</button>
@@ -378,7 +475,7 @@
           ` : ''}
 
           <!-- Итоги 2026 (отдельная памятная глава со всеми 9 карточками) -->
-          <div class="card card-recap">
+          <div class="card card-recap stagger" style="--i:8">
             <div class="card-head-row">
               <span class="label accent">Архив · 2026</span>
             </div>
@@ -507,14 +604,16 @@
         `;
       }
 
+      const segIdx = sub === 'wishes' ? 0 : (sub === 'coupons' ? 1 : 2);
       return `
-        <section class="hub-section fade-in">
-          <div class="seg-tabs">
+        <section class="${sectionCls()}">
+          <div class="seg-tabs" style="--seg-idx:${segIdx}">
+            <div class="seg-thumb" aria-hidden="true"></div>
             <button type="button" class="seg-tab${sub === 'wishes' ? ' active' : ''}" data-hub="set-sub" data-sub="wishes">Желания</button>
             <button type="button" class="seg-tab${sub === 'coupons' ? ' active' : ''}" data-hub="set-sub" data-sub="coupons">Купоны</button>
             <button type="button" class="seg-tab${sub === 'dates' ? ' active' : ''}" data-hub="set-sub" data-sub="dates">Свидания</button>
           </div>
-          ${inner}
+          <div class="sub-pane${state.animateSub ? ' sub-enter' : ''}">${inner}</div>
         </section>
       `;
     }
@@ -522,7 +621,7 @@
     function renderTogetherTab() {
       const palette = ['#f3efe8', '#d6b889', '#d47488', '#7ec4a8', '#8cb4e8'];
       return `
-        <section class="hub-section fade-in">
+        <section class="${sectionCls()}">
           <!-- Общий холст для рисунков -->
           <div class="card">
             <div class="card-head-row">
@@ -599,7 +698,7 @@
       const gLast = state.genshinLast;
 
       return `
-        <section class="hub-section fade-in">
+        <section class="${sectionCls()}">
           <!-- Поддержка -->
           <div class="card card-paper">
             <span class="label rose">Если устала</span>
@@ -709,15 +808,99 @@
       cv.addEventListener('pointercancel', end);
     }
 
+    /* ---------------- Кнопка «Удержи, чтобы согреть» ---------------- */
+    function mountHoldWarmth() {
+      const btn = document.getElementById('hold-warmth-btn');
+      if (!btn) return;
+      const HOLD_MS = 1200;
+      let raf = 0;
+      let startTs = 0;
+      let active = false;
+      let firedBeats = [false, false, false];
+      let ptX = window.innerWidth / 2;
+      let ptY = window.innerHeight / 2;
+
+      const cancel = () => {
+        if (!active) return;
+        active = false;
+        cancelAnimationFrame(raf);
+        btn.classList.remove('holding');
+        btn.style.setProperty('--hold-p', '0');
+      };
+
+      const tick = (now) => {
+        if (!active) return;
+        const p = Math.min(1, (now - startTs) / HOLD_MS);
+        btn.style.setProperty('--hold-p', p.toFixed(4));
+        const thresholds = [0.22, 0.56, 0.85];
+        for (let i = 0; i < thresholds.length; i++) {
+          if (p >= thresholds[i] && !firedBeats[i]) {
+            firedBeats[i] = true;
+            haptic(i === 2 ? 'medium' : 'light');
+            if (Scene && Scene.wave) Scene.wave(ptX, ptY, 'rose');
+          }
+        }
+        if (p >= 1) {
+          active = false;
+          btn.classList.remove('holding');
+          btn.style.setProperty('--hold-p', '0');
+          state.hugs += 1;
+          writeStore(ST_HUGS, state.hugs);
+          state.gestureToast = 'Тёплая волна отправлена 🤍';
+          if (Scene && Scene.burstHeart) Scene.burstHeart(ptX, ptY);
+          if (Scene && Scene.meteor) Scene.meteor();
+          haptic('success');
+          render();
+          setTimeout(() => { state.gestureToast = ''; if (state.tab === 'home') render(); }, 2500);
+          sendEvent('gesture', { label: 'отправляет долгие тёплые объятия' });
+          return;
+        }
+        raf = requestAnimationFrame(tick);
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        active = true;
+        startTs = performance.now();
+        firedBeats = [false, false, false];
+        ptX = e.clientX || window.innerWidth / 2;
+        ptY = e.clientY || window.innerHeight / 2;
+        btn.classList.add('holding');
+        haptic('light');
+        if (Scene && Scene.wave) Scene.wave(ptX, ptY, 'rose');
+        raf = requestAnimationFrame(tick);
+      });
+      btn.addEventListener('pointerup', cancel);
+      btn.addEventListener('pointerleave', cancel);
+      btn.addEventListener('pointercancel', cancel);
+    }
+
+    function switchTab(nextTab) {
+      if (!TABS.includes(nextTab) || nextTab === state.tab) return;
+      const prevIdx = TABS.indexOf(state.tab);
+      const nextIdx = TABS.indexOf(nextTab);
+      state.navDir = nextIdx > prevIdx ? 'right' : 'left';
+      state.animateEntry = true;
+      state.tab = nextTab;
+      contentEl.scrollTop = 0;
+      haptic('light');
+      render();
+    }
+
     function render() {
+      const idx = Math.max(0, TABS.indexOf(state.tab));
+      navEl.style.setProperty('--tab-idx', String(idx));
       Array.from(navEl.querySelectorAll('[data-tab]')).forEach((b) => {
         b.classList.toggle('active', b.dataset.tab === state.tab);
       });
-      if (state.tab === 'home') contentEl.innerHTML = renderHome();
+      if (state.tab === 'home') { contentEl.innerHTML = renderHome(); mountHoldWarmth(); }
       else if (state.tab === 'plans') contentEl.innerHTML = renderPlansTab();
       else if (state.tab === 'together') { contentEl.innerHTML = renderTogetherTab(); mountSketchpad(); }
       else contentEl.innerHTML = renderCozyTab();
       state.genshinFlash = false;
+      state.animateEntry = false;
+      state.animateSub = false;
+      state.navDir = 'none';
     }
 
     /* ---------------- Иконки в нижней навигации ---------------- */
@@ -730,11 +913,32 @@
     /* ---------------- События ---------------- */
     navEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
-      if (!btn || btn.dataset.tab === state.tab) return;
-      state.tab = btn.dataset.tab;
-      contentEl.scrollTop = 0;
-      haptic('light');
-      render();
+      if (!btn) return;
+      switchTab(btn.dataset.tab);
+    });
+
+    // Мягкий световой блик на карточках под касанием/курсором
+    contentEl.addEventListener('pointermove', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(0)}px`);
+      card.style.setProperty('--my', `${(e.clientY - r.top).toFixed(0)}px`);
+    });
+
+    // Пасхалка: двойной тап по пустому пространству запускает падающую звезду и сердце из искр
+    let lastSkyTap = 0;
+    contentEl.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, input, a, canvas, label, .fortune-card, .pair-person')) return;
+      const now = performance.now();
+      if (now - lastSkyTap < 320) {
+        lastSkyTap = 0;
+        if (Scene && Scene.burstHeart) Scene.burstHeart(e.clientX, e.clientY);
+        if (Scene && Scene.meteor) Scene.meteor(e.clientX + 90, Math.max(40, e.clientY - 120));
+        haptic('soft');
+      } else {
+        lastSkyTap = now;
+      }
     });
 
     if (recapPill) recapPill.addEventListener('click', () => { if (Scene && Scene.openRecap) Scene.openRecap(0); });
@@ -783,12 +987,102 @@
       const act = btn.dataset.hub;
 
       if (act === 'open-recap') {
+        if (Scene && Scene.wave) Scene.wave(e.clientX, e.clientY, 'gold');
         if (Scene && Scene.openRecap) Scene.openRecap(0);
       } else if (act === 'goto-tab') {
-        state.tab = btn.dataset.tab || 'home';
-        contentEl.scrollTop = 0;
+        switchTab(btn.dataset.tab || 'home');
+      } else if (act === 'cycle-counter') {
+        const modes = Gate && Gate.calcCounterModes ? Gate.calcCounterModes(state.startDate) : [];
+        if (!modes.length) return;
+        state.counterMode = (state.counterMode + 1) % modes.length;
+        state.counterAnim = true;
+        spark(e, 'gold', 0.65);
         haptic('light');
         render();
+        setTimeout(() => { state.counterAnim = false; }, 340);
+      } else if (act === 'poke-partner') {
+        const pokes = CFG.pokes && CFG.pokes.length ? CFG.pokes : [{ toast: 'Тук-тук!', send: 'стучится: тук-тук!' }];
+        const p = pokes[state.pokeIdx % pokes.length];
+        state.pokeIdx = (state.pokeIdx + 1) % pokes.length;
+        state.pokeBubble = p.toast;
+        state.pokeAnim = true;
+        const r = btn.getBoundingClientRect();
+        const px = r.left + r.width / 2;
+        const py = r.top + r.height / 2;
+        if (Scene && Scene.burst) Scene.burst(px, py, 'rose', 1.05);
+        if (Scene && Scene.wave) Scene.wave(px, py, 'rose');
+        haptic('medium');
+        render();
+        setTimeout(() => { state.pokeAnim = false; }, 440);
+        setTimeout(() => {
+          if (state.pokeBubble === p.toast) { state.pokeBubble = ''; if (state.tab === 'home') render(); }
+        }, 2100);
+        sendEvent('gesture', { label: p.send });
+      } else if (act === 'next-fortune') {
+        e.stopPropagation();
+        if (!fortunesList.length) return;
+        const cardEl = document.getElementById('fortune-card');
+        state.fortuneFlipped = false;
+        if (cardEl) cardEl.classList.remove('flipped');
+        haptic('light');
+        setTimeout(() => {
+          state.fortuneIdx = Cards ? Cards.nextNonRepeating(state.fortuneIdx, fortunesList.length) : ((state.fortuneIdx + 1) % fortunesList.length);
+          const next = fortunesList[state.fortuneIdx];
+          const tagEl = document.getElementById('fortune-tag');
+          const quoteEl = document.getElementById('fortune-quote');
+          if (tagEl && next) tagEl.textContent = next.tag;
+          if (quoteEl && next) quoteEl.textContent = next.text;
+          state.fortuneFlipped = true;
+          if (cardEl) cardEl.classList.add('flipped');
+          if (Scene && Scene.burst) Scene.burst(window.innerWidth / 2, window.innerHeight * 0.45, 'gold', 0.95);
+          if (Scene && Scene.meteor) Scene.meteor();
+          haptic('soft');
+        }, 320);
+      } else if (act === 'flip-fortune') {
+        const cardEl = document.getElementById('fortune-card');
+        state.fortuneFlipped = !state.fortuneFlipped;
+        if (cardEl) cardEl.classList.toggle('flipped', state.fortuneFlipped);
+        else render();
+        if (state.fortuneFlipped) {
+          spark(e, 'gold', 1.0);
+          if (Scene && Scene.wave) Scene.wave(e.clientX, e.clientY, 'gold');
+          if (Scene && Scene.meteor) Scene.meteor();
+          haptic('medium');
+        } else {
+          haptic('light');
+        }
+      } else if (act === 'coin-mode') {
+        state.coinMode = btn.dataset.mode === 'yesno' ? 'yesno' : 'who';
+        state.coinResult = '';
+        state.coinSpinning = false;
+        state.coinPrevDeg = 0;
+        state.coinDeg = 0;
+        haptic('light');
+        render();
+      } else if (act === 'flip-coin') {
+        if (state.coinSpinning) return;
+        const pickBack = Math.random() < 0.5;
+        state.coinPrevDeg = state.coinDeg;
+        const baseTurns = Math.floor(state.coinDeg / 360) * 360 + 1080;
+        state.coinDeg = baseTurns + (pickBack ? 180 : 0);
+        state.coinSpinning = true;
+        state.coinResult = '';
+        spark(e, 'gold', 0.85);
+        haptic('medium');
+        render();
+        setTimeout(() => {
+          state.coinSpinning = false;
+          state.coinPrevDeg = state.coinDeg;
+          if (state.coinMode === 'who') {
+            state.coinResult = pickBack ? `Выбирает ${CFG.names.liza || 'Лиза'}` : `Выбирает ${CFG.names.kirill || 'Кирилл'}`;
+          } else {
+            state.coinResult = pickBack ? 'Скорее нет — попробуем иначе' : 'Точно да';
+          }
+          if (Scene && Scene.burst) Scene.burst(window.innerWidth / 2, window.innerHeight * 0.5, 'gold', 1.15);
+          if (Scene && Scene.wave) Scene.wave(window.innerWidth / 2, window.innerHeight * 0.5, 'gold');
+          haptic('success');
+          if (state.tab === 'home') render();
+        }, 860);
       } else if (act === 'pick-mood') {
         const m = (CFG.moods || []).find((x) => x.id === btn.dataset.id);
         if (!m) return;
@@ -831,7 +1125,9 @@
         setTimeout(() => { state.gestureToast = ''; if (state.tab === 'home') render(); }, 2200);
         sendEvent('gesture', { label });
       } else if (act === 'set-sub') {
+        if (state.planSub === btn.dataset.sub) return;
         state.planSub = btn.dataset.sub;
+        state.animateSub = true;
         haptic('light');
         render();
       } else if (act === 'send-wish') {

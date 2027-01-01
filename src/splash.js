@@ -64,6 +64,50 @@
   }
 
   /**
+   * 5 живых фактов для кликабельного счётчика на главном экране:
+   * календарный срок · дни/часы · удары сердца · до следующей месячной даты · до годовщины.
+   */
+  function calcCounterModes(dateStr, nowDate) {
+    const cal = calcCalendarTogether(dateStr, nowDate);
+    if (!cal) return [];
+    const [sy, sm, sd] = dateStr.split('-').map(Number);
+    const now = nowDate || new Date();
+    const start = new Date(sy, sm - 1, sd, 0, 0, 0);
+    const diffMs = Math.max(0, now.getTime() - start.getTime());
+    const totalHours = Math.floor(diffMs / 3600000);
+    const totalMins = Math.floor(diffMs / 60000);
+    const beatsMillions = ((totalMins * 72) / 1e6).toFixed(1).replace('.', ',');
+
+    // До следующей «маленькой даты» (число sd каждого месяца)
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let nextMonth = new Date(now.getFullYear(), now.getMonth(), sd);
+    if (nextMonth <= todayMid) nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, sd);
+    const daysToMonth = Math.round((nextMonth.getTime() - todayMid.getTime()) / 86400000);
+    const nextMonthNum = (nextMonth.getFullYear() - sy) * 12 + (nextMonth.getMonth() - (sm - 1));
+
+    // До следующей годовщины
+    let nextAnniv = new Date(now.getFullYear(), sm - 1, sd);
+    if (nextAnniv <= todayMid) nextAnniv = new Date(now.getFullYear() + 1, sm - 1, sd);
+    const daysToAnniv = Math.round((nextAnniv.getTime() - todayMid.getTime()) / 86400000);
+    const annivYears = nextAnniv.getFullYear() - sy;
+
+    const fmtNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return [
+      { main: cal.headline, sub: cal.since },
+      { main: `${fmtNum(cal.totalDays)} ${plural(cal.totalDays, 'день', 'дня', 'дней')} вместе`, sub: `${fmtNum(totalHours)} ч рядом` },
+      { main: `~${beatsMillions} млн ударов сердца`, sub: 'рядом друг с другом' },
+      {
+        main: `До ${nextMonthNum} ${plural(nextMonthNum, 'месяца', 'месяцев', 'месяцев')} — ${daysToMonth} ${plural(daysToMonth, 'день', 'дня', 'дней')}`,
+        sub: `${sd}-го числа`,
+      },
+      {
+        main: `До ${annivYears === 1 ? 'годовщины' : `${annivYears} лет`} — ${daysToAnniv} ${plural(daysToAnniv, 'день', 'дня', 'дней')}`,
+        sub: `${sd} сентября`,
+      },
+    ];
+  }
+
+  /**
    * Клиентская проверка доступа (строго 2 человека: Кирилл и Лиза @cherby0).
    * @returns {{ allowed: boolean, role: 'kirill'|'liza'|null, reason?: string }}
    */
@@ -186,5 +230,5 @@
     splash.addEventListener('click', () => { clearTimeout(timer); close(); }, { once: true });
   }
 
-  return { calcCalendarTogether, evaluateAccess, showLock, runSplash, applySplashAvatars, plural };
+  return { calcCalendarTogether, calcCounterModes, evaluateAccess, showLock, runSplash, applySplashAvatars, plural };
 });
