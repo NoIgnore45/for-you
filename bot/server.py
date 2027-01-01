@@ -424,6 +424,64 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
             self.end_headers()
             self.wfile.write(raw)
 
+        def _send_audio_file(self, fpath: Path, is_dl: bool = False, artist: str = "", title: str = ""):
+            size = fpath.stat().st_size
+            mime = "audio/mp4" if fpath.suffix.lower() == ".m4a" else "audio/mpeg"
+            rng = self.headers.get("Range") or ""
+            start, end = 0, size - 1
+            status = 200
+            if rng.startswith("bytes=") and not is_dl:
+                try:
+                    spec = rng[6:].split(",", 1)[0].strip()
+                    s_str, e_str = spec.split("-", 1)
+                    if s_str:
+                        start = int(s_str)
+                        end = int(e_str) if e_str else min(size - 1, start + 393216 - 1)
+                    else:
+                        suffix = int(e_str)
+                        start = max(0, size - suffix)
+                        end = size - 1
+                    start = max(0, min(start, size - 1))
+                    end = max(start, min(end, size - 1))
+                    status = 206
+                except Exception:
+                    start, end, status = 0, size - 1, 200
+
+            length = end - start + 1
+            self.send_response(status)
+            self._cors()
+            self.send_header("Content-Type", mime)
+            self.send_header("Accept-Ranges", "bytes")
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            if is_dl:
+                fname = music_api.safe_filename(artist, title, fpath.suffix.lower() or ".mp3")
+                utf8_name = urllib.parse.quote(fname)
+                self.send_header("Content-Disposition", f"attachment; filename=\"track{fpath.suffix or '.mp3'}\"; filename*=UTF-8''{utf8_name}")
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            with fpath.open("rb") as fp:
+                fp.seek(start)
+                rem = length
+                while rem > 0:
+                    chunk = fp.read(min(32768, rem))
+                    if not chunk:
+                        break
+                    try:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        break
+                    rem -= len(chunk)
+
+        def _redirect(self, target_url: str):
+            self.send_response(302)
+            self._cors()
+            self.send_header("Location", target_url)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_OPTIONS(self):
             self.send_response(204)
             self._cors()
@@ -503,21 +561,23 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                     self._send_json({"ok": False, "error": "access_denied"}, 403)
                     return
                 vk_id = parsed.path.rsplit("/", 1)[-1]
+                force_proxy = (qs.get("proxy", [""])[0] == "1")
+                if not force_proxy:
+                    try:
+                        direct_url, _ = music_api.resolve_vk_audio_url(vk_id, vk_settings)
+                        if direct_url.startswith(("http://", "https://")) and ".m3u8" not in direct_url.lower():
+                            self._redirect(direct_url)
+                            return
+                    except Exception:
+                        pass
                 try:
                     dest = MUSIC_DIR / f"vkprev_{vk_id}.mp3"
                     if not (dest.is_file() and dest.stat().st_size > 2048):
                         dest = music_api.download_audio_to_file(f"vk://{vk_id}", dest, vk_cfg=vk_settings)
-                    data = dest.read_bytes()
                 except Exception as e:
                     self._send_json({"ok": False, "error": str(e)}, 502)
                     return
-                self.send_response(200)
-                self._cors()
-                self.send_header("Content-Type", "audio/mpeg")
-                self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                self._send_audio_file(dest, is_dl=False)
                 return
 
             if parsed.path.startswith(("/api/music/stream/", "/api/music/download/")):
@@ -526,29 +586,32 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                     self._send_json({"ok": False, "error": "access_denied"}, 403)
                     return
                 is_dl = parsed.path.startswith("/api/music/download/")
+                force_proxy = (qs.get("proxy", [""])[0] == "1")
                 tid_str = parsed.path.rsplit("/", 1)[-1]
                 tr = db.get_track(int(tid_str)) if tid_str.isdigit() else None
                 if not tr:
                     self._send_json({"ok": False, "error": "unknown_track"}, 404)
                     return
+                # Для потокового воспроизведения отдаём мгновенный 302-редирект на быстрый CDN (минуя узкий SSH-туннель)
+                if not is_dl and not force_proxy:
+                    aurl = tr.get("audio_url") or ""
+                    if aurl.startswith("vk://"):
+                        try:
+                            direct_url, _ = music_api.resolve_vk_audio_url(aurl[5:], vk_settings)
+                            if direct_url.startswith(("http://", "https://")) and ".m3u8" not in direct_url.lower():
+                                self._redirect(direct_url)
+                                return
+                        except Exception:
+                            pass
+                    elif aurl.startswith(("http://", "https://")) and ".m3u8" not in aurl.lower():
+                        self._redirect(aurl)
+                        return
                 try:
                     fpath = ensure_track_file(tr)
-                    data = fpath.read_bytes()
                 except Exception as e:
                     self._send_json({"ok": False, "error": str(e)}, 502)
                     return
-                mime = "audio/mp4" if fpath.suffix.lower() == ".m4a" else "audio/mpeg"
-                self.send_response(200)
-                self._cors()
-                self.send_header("Content-Type", mime)
-                self.send_header("Accept-Ranges", "bytes")
-                if is_dl:
-                    fname = music_api.safe_filename(tr["artist"], tr["title"], fpath.suffix.lower() or ".mp3")
-                    utf8_name = urllib.parse.quote(fname)
-                    self.send_header("Content-Disposition", f"attachment; filename=\"track{fpath.suffix or '.mp3'}\"; filename*=UTF-8''{utf8_name}")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                self._send_audio_file(fpath, is_dl=is_dl, artist=tr["artist"], title=tr["title"])
                 return
 
             # Локальная отдача статики

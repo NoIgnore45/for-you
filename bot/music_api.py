@@ -340,7 +340,7 @@ def _convert_hls_to_mp3(m3u8_url: str, dest: Path, ua: str = DEFAULT_VK_UA) -> P
         ff, "-y", "-loglevel", "error",
         "-user_agent", ua,
         "-i", m3u8_url,
-        "-vn", "-c:a", "libmp3lame", "-q:a", "2",
+        "-vn", "-c:a", "libmp3lame", "-b:a", "128k",
         str(tmp),
     ]
     proc = subprocess.run(cmd, capture_output=True, timeout=90)

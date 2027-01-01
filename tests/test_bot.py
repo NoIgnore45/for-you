@@ -105,6 +105,16 @@ class DatabaseAndApiTests(unittest.TestCase):
                 self.assertEqual(r.read(), fake_mp3)
                 self.assertIn("attachment", r.headers.get("Content-Disposition", ""))
 
+            # HTTP 206 Partial Content (Range) для стриминга аудио
+            req_rng = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/music/stream/{tr['id']}?k=secret_k&proxy=1",
+                headers={"Range": "bytes=0-1023"},
+            )
+            with urllib.request.urlopen(req_rng, timeout=5) as r2:
+                self.assertEqual(r2.status, 206)
+                self.assertEqual(len(r2.read()), 1024)
+                self.assertIn("bytes 0-1023/", r2.headers.get("Content-Range", ""))
+
             # Без AI_API_KEY -> 503 ai_not_configured
             req_ai = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/ai/chat",

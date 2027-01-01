@@ -1110,7 +1110,7 @@ body.mode-recap .hub { opacity: 0; transform: scale(0.96); filter: blur(6px); po
   transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1.15, 0.36, 1);
 }
 .mini-player.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
-.mp-bar { height: 2px; background: rgba(255, 255, 255, 0.06); }
+.mp-bar { height: 4px; background: rgba(255, 255, 255, 0.08); cursor: pointer; }
 .mp-bar i { display: block; height: 100%; background: var(--champagne); transition: width 0.25s linear; }
 .mp-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
 .mp-cover { width: 34px; height: 34px; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--champagne); }

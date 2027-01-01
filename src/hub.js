@@ -198,8 +198,9 @@
       musicTitleDraft: '',
       musicArtistDraft: '',
       musicToast: '',
-      nowPlaying: null, // { id?, title, artist, cover_url, srcUrl, isPreview? }
+      nowPlaying: null, // { id?, title, artist, cover_url, srcUrl, triedProxy? }
       isPlaying: false,
+      audioLoading: false,
       audioCurrent: 0,
       audioDuration: 0,
       // Инструменты (Переводчик, ИИ, Геншин, Помодоро)
@@ -1236,13 +1237,17 @@
         return;
       }
       const pct = state.audioDuration > 0 ? Math.min(100, (state.audioCurrent / state.audioDuration) * 100) : 0;
+      const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+      const subTxt = state.audioLoading
+        ? 'загрузка трека…'
+        : `${np.artist || 'Музыка'}${state.audioDuration > 0 ? ` · ${fmt(state.audioCurrent)} / ${fmt(state.audioDuration)}` : ''}`;
       miniPlayerEl.innerHTML = `
-        <div class="mp-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="mp-bar" data-mp="seek"><i style="width:${pct.toFixed(1)}%"></i></div>
         <div class="mp-row">
           <div class="mp-cover">${np.cover_url ? `<img src="${esc(np.cover_url)}" alt="">` : ICO.music}</div>
           <div class="mp-info">
             <div class="mp-title">${esc(np.title)}</div>
-            <div class="mp-sub">${esc(np.artist || 'Музыка')}</div>
+            <div class="mp-sub">${esc(subTxt)}</div>
           </div>
           <button type="button" class="mp-btn" data-mp="toggle" aria-label="Пауза">${state.isPlaying ? ICO.pause : ICO.play}</button>
           <button type="button" class="mp-btn dim" data-mp="close" aria-label="Закрыть">✕</button>
@@ -1263,28 +1268,67 @@
         if (state.tab === 'music') render();
         return;
       }
-      state.nowPlaying = item;
+      state.nowPlaying = { ...item, triedProxy: false };
       state.audioCurrent = 0;
       state.audioDuration = 0;
-      audioEl.src = item.srcUrl;
-      audioEl.play().then(() => { state.isPlaying = true; renderMiniPlayer(); if (state.tab === 'music') render(); })
-        .catch(() => { state.isPlaying = false; renderMiniPlayer(); });
+      state.audioLoading = true;
       state.isPlaying = true;
+      audioEl.src = item.srcUrl;
+      audioEl.load();
+      audioEl.play().then(() => { state.audioLoading = false; state.isPlaying = true; renderMiniPlayer(); if (state.tab === 'music') render(); })
+        .catch(() => { /* ошибка обработается в listener error ниже */ });
       renderMiniPlayer();
       if (state.tab === 'music') render();
     }
 
     if (audioEl) {
+      audioEl.addEventListener('playing', () => {
+        state.audioLoading = false;
+        state.isPlaying = true;
+        renderMiniPlayer();
+        if (state.tab === 'music') render();
+      });
+      audioEl.addEventListener('waiting', () => {
+        state.audioLoading = true;
+        renderMiniPlayer();
+      });
       audioEl.addEventListener('timeupdate', () => {
         state.audioCurrent = audioEl.currentTime || 0;
         state.audioDuration = audioEl.duration || 0;
         const bar = miniPlayerEl && miniPlayerEl.querySelector('.mp-bar i');
         if (bar && state.audioDuration > 0) bar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
+        const sub = miniPlayerEl && miniPlayerEl.querySelector('.mp-sub');
+        if (sub && state.nowPlaying && !state.audioLoading && state.audioDuration > 0) {
+          const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+          sub.textContent = `${state.nowPlaying.artist || 'Музыка'} · ${fmt(state.audioCurrent)} / ${fmt(state.audioDuration)}`;
+        }
         const curBar = contentEl.querySelector('.track-item.active .track-prog i');
         if (curBar && state.audioDuration > 0) curBar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
       });
       audioEl.addEventListener('ended', () => {
         state.isPlaying = false;
+        state.audioLoading = false;
+        renderMiniPlayer();
+        if (state.tab === 'music') render();
+      });
+      audioEl.addEventListener('error', () => {
+        const np = state.nowPlaying;
+        // Если прямой CDN-редирект не открылся (например с другого IP) — автоматически пробуем через серверный proxy=1
+        if (np && !np.triedProxy && np.srcUrl && np.srcUrl.includes('/api/music/')) {
+          np.triedProxy = true;
+          const sep = np.srcUrl.includes('?') ? '&' : '?';
+          const proxied = `${np.srcUrl}${sep}proxy=1`;
+          np.srcUrl = proxied;
+          state.audioLoading = true;
+          audioEl.src = proxied;
+          audioEl.load();
+          audioEl.play().catch(() => {});
+          renderMiniPlayer();
+          return;
+        }
+        state.isPlaying = false;
+        state.audioLoading = false;
+        state.musicToast = 'Трек не удалось воспроизвести — попробуй отправить его в Telegram (✈)';
         renderMiniPlayer();
         if (state.tab === 'music') render();
       });
@@ -1294,7 +1338,11 @@
       miniPlayerEl.addEventListener('click', (e) => {
         const b = e.target.closest('[data-mp]');
         if (!b || !audioEl) return;
-        if (b.dataset.mp === 'toggle') {
+        if (b.dataset.mp === 'seek' && state.audioDuration > 0) {
+          const r = b.getBoundingClientRect();
+          const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+          audioEl.currentTime = frac * state.audioDuration;
+        } else if (b.dataset.mp === 'toggle') {
           if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
           else { audioEl.pause(); state.isPlaying = false; }
           renderMiniPlayer();
@@ -1304,6 +1352,7 @@
           audioEl.removeAttribute('src');
           state.nowPlaying = null;
           state.isPlaying = false;
+          state.audioLoading = false;
           renderMiniPlayer();
           if (state.tab === 'music') render();
         }
