@@ -93,16 +93,17 @@
         const items = card.items || [];
         const pulled = state.genshinPulled || [];
         const last = state.genshinLast || null;
+        const wb = typeof window !== 'undefined' && window.LoveWishBanner;
         const dropHtml = last
           ? `<div class="g-drop${state.genshinFlash ? ' flash' : ''}">` +
               `<div class="g-stars" aria-label="5 звёзд">★ ★ ★ ★ ★</div>` +
-              `<div class="g-ico">${esc(last.icon || '✦')}</div>` +
+              (wb ? `<div class="g-art-mini">${wb.getItemArt(last.id)}</div>` : `<div class="g-ico">${esc(last.icon || '✦')}</div>`) +
               `<div class="g-elem">${esc(last.element || '5★')}</div>` +
               `<div class="g-name">${esc(last.name)}</div>` +
               `<p class="g-lore">${esc(last.lore)}</p>` +
             `</div>`
           : `<div class="g-banner">` +
-              `<div class="g-meteor" aria-hidden="true">✦</div>` +
+              (wb ? `<div class="g-hero-art">${wb.getBannerHeroArt()}</div>` : `<div class="g-meteor" aria-hidden="true">✦</div>`) +
               `<div class="g-banner-stars">★ ★ ★ ★ ★</div>` +
               `<div class="g-banner-txt">Золотой метеор уже готов упасть.<br>Нажми «Помолиться» — 5★ гарантирована!</div>` +
             `</div>`;
@@ -459,6 +460,13 @@
           this._spark(e, 'gold', 1.7);
           this._haptic('success');
           this._send('genshin_pull', { id: pick.id, name: pick.name });
+          if (typeof window !== 'undefined' && window.LoveWishBanner && window.LoveWishBanner.playWishOverlay) {
+            window.LoveWishBanner.playWishOverlay(pick, {
+              onHaptic: (k) => this._haptic(k),
+              onBurst: () => this._spark(null, 'gold', 1.8),
+              onAgain: () => { const b = this.track.querySelector('[data-action="genshin-pull"]'); if (b) b.click(); },
+            });
+          }
         } else if (act === 'next-reason' && card) {
           const n = (card.items || []).length;
           this.state.reasonIdx = n ? (this.state.reasonIdx + 1) % n : 0;

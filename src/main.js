@@ -384,29 +384,31 @@
 
   /* ---------- Отрисовка ---------- */
   function drawStars(t) {
-    ctx.fillStyle = mode === 'hub' ? '#09090d' : '#010103';
+    const th = window.LoveThemes && window.LoveThemes.getActive ? window.LoveThemes.getActive() : null;
+    const cv = (th && th.canvas) || { bg: '#09090d', starA: '255,222,175', starB: '180,235,255', glowA: 'rose', glowB: 'gold', alpha: 0.06 };
+    const isLight = Boolean(th && th.isLight);
+    ctx.fillStyle = mode === 'hub' ? cv.bg : '#010103';
     ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = (mode === 'hub' && isLight) ? 'source-over' : 'lighter';
     for (let i = 0; i < bgStars.length; i++) {
       const s = bgStars[i];
       const x = ((s.x + s.vx * t) % W + W) % W;
       const y = ((s.y + s.vy * t) % H + H) % H;
       const tw = 0.45 + 0.55 * Math.sin(t * s.tw + s.ph);
-      const al = s.a * tw;
-      ctx.fillStyle = s.warm ? `rgba(255,222,175,${al.toFixed(3)})` : `rgba(180,235,255,${al.toFixed(3)})`;
+      const al = s.a * tw * (isLight ? 0.55 : 1);
+      ctx.fillStyle = s.warm ? `rgba(${cv.starA},${al.toFixed(3)})` : `rgba(${cv.starB},${al.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(x, y, s.r, 0, TAU);
       ctx.fill();
     }
     if (mode === 'hub') {
-      // Очень сдержанное тёплое свечение (без кислотного неона)
       const r1 = Math.min(W, H) * 0.72;
       const driftX = Math.sin(t * 0.16) * 24;
       const driftY = Math.cos(t * 0.12) * 18;
-      ctx.globalAlpha = 0.06;
-      ctx.drawImage(SPRITES.rose, W * 0.18 + driftX - r1, H * 0.16 + driftY - r1, r1 * 2, r1 * 2);
-      ctx.globalAlpha = 0.055;
-      ctx.drawImage(SPRITES.gold, W * 0.84 - driftX - r1, H * 0.74 - driftY - r1, r1 * 2, r1 * 2);
+      ctx.globalAlpha = cv.alpha || 0.06;
+      ctx.drawImage(SPRITES[cv.glowA] || SPRITES.rose, W * 0.18 + driftX - r1, H * 0.16 + driftY - r1, r1 * 2, r1 * 2);
+      ctx.globalAlpha = (cv.alpha || 0.06) * 0.9;
+      ctx.drawImage(SPRITES[cv.glowB] || SPRITES.gold, W * 0.84 - driftX - r1, H * 0.74 - driftY - r1, r1 * 2, r1 * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1040,6 +1042,7 @@
 
   /* ---------- Старт с проверкой доступа и экраном загрузки ---------- */
   function start() {
+    if (window.LoveThemes && window.LoveThemes.init) window.LoveThemes.init();
     const Gate = window.LoveGate;
     const Api = window.LoveApi;
     const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;

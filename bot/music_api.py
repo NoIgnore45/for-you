@@ -483,20 +483,120 @@ def fetch_lyrics(artist: str, title: str, duration: int = 0) -> dict:
     return {"synced": [], "plain": ""}
 
 
-def translate_text(text: str, direction: str = "ru-fr") -> dict:
-    clean = (text or "").strip()[:450]
+SUPPORTED_LANGS = {
+    "auto": "Автоопределение",
+    "ru": "Русский",
+    "fr": "Французский",
+    "en": "Английский",
+    "ja": "Японский",
+    "ko": "Корейский",
+    "de": "Немецкий",
+    "es": "Испанский",
+    "it": "Итальянский",
+    "zh-CN": "Китайский",
+    "pt": "Португальский",
+    "tr": "Турецкий",
+    "pl": "Польский",
+    "uk": "Украинский",
+    "cs": "Чешский",
+    "nl": "Нидерландский",
+    "sv": "Шведский",
+    "fi": "Финский",
+    "el": "Греческий",
+    "ar": "Арабский",
+    "he": "Иврит",
+    "hi": "Хинди",
+    "vi": "Вьетнамский",
+    "th": "Тайский",
+    "kk": "Казахский",
+}
+
+
+def _split_chunks(text: str, max_len: int = 420) -> list[str]:
+    if len(text) <= max_len:
+        return [text]
+    chunks, cur = [], ""
+    for part in re.split(r"(?<=[.!?\n])\s+", text):
+        if len(part) > max_len:
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            # Разбиваем слишком длинное предложение без знаков препинания по словам
+            for word in part.split():
+                if len(cur) + len(word) + 1 <= max_len:
+                    cur = f"{cur} {word}".strip() if cur else word
+                else:
+                    if cur:
+                        chunks.append(cur)
+                    while len(word) > max_len:
+                        chunks.append(word[:max_len])
+                        word = word[max_len:]
+                    cur = word
+        elif len(cur) + len(part) + 1 <= max_len:
+            cur = f"{cur} {part}".strip() if cur else part
+        else:
+            if cur:
+                chunks.append(cur)
+            cur = part
+    if cur:
+        chunks.append(cur)
+    return chunks or [text[:max_len]]
+
+
+def translate_text(text: str, direction: str = "", source: str = "", target: str = "") -> dict:
+    """
+    Универсальный переводчик на 24+ языков через MyMemory API с автоопределением исходного языка.
+    Поддерживает как новые параметры (source='auto'|'ru'|..., target='fr'|'en'|'ja'|...),
+    так и обратную совместимость со старым direction='ru-fr' | 'fr-ru'.
+    """
+    clean = (text or "").strip()[:1200]
     if not clean:
         raise ValueError("empty_text")
-    pair = "fr|ru" if direction == "fr-ru" else "ru|fr"
-    url = f"https://api.mymemory.translated.net/get?q={urllib.parse.quote(clean)}&langpair={pair}"
-    data = _http_get_json(url, timeout=8)
-    main = ((data.get("responseData") or {}).get("translatedText") or "").strip()
+
+    if not source and not target:
+        if direction == "fr-ru":
+            source, target = "fr", "ru"
+        elif direction == "ru-fr":
+            source, target = "ru", "fr"
+        elif direction and "-" in direction:
+            source, target = direction.split("-", 1)
+        else:
+            source, target = "auto", "fr"
+
+    src_code = "autodetect" if (not source or source == "auto") else source.strip()
+    dst_code = (target or "fr").strip()
+    if src_code == dst_code and src_code != "autodetect":
+        return {"translated": clean, "alternatives": [], "detected": src_code, "source": source or "auto", "target": dst_code}
+
+    chunks = _split_chunks(clean, max_len=420)
+    parts_out = []
+    detected = ""
     alts = []
-    for m in (data.get("matches") or [])[:4]:
-        tr = (m.get("translation") or "").strip()
-        if tr and tr.lower() != main.lower() and tr not in alts:
-            alts.append(tr)
-    return {"translated": main, "alternatives": alts[:3], "direction": direction}
+    for chunk in chunks:
+        url = f"https://api.mymemory.translated.net/get?q={urllib.parse.quote(chunk)}&langpair={urllib.parse.quote(src_code)}|{urllib.parse.quote(dst_code)}"
+        data = _http_get_json(url, timeout=9)
+        rd = data.get("responseData") or {}
+        tr = re.sub(r"\s+", " ", str(rd.get("translatedText") or "")).strip()
+        if "PLEASE SELECT TWO DISTINCT LANGUAGES" in tr.upper():
+            tr = chunk
+        if tr:
+            parts_out.append(tr)
+        if not detected and rd.get("detectedLanguage"):
+            detected = str(rd["detectedLanguage"]).split("-")[0].lower()
+        if len(chunks) == 1:
+            for m in (data.get("matches") or [])[:5]:
+                cand = re.sub(r"\s+", " ", str(m.get("translation") or "")).strip()
+                if cand and cand.lower() != tr.lower() and cand not in alts:
+                    alts.append(cand)
+
+    return {
+        "translated": " ".join(parts_out).strip(),
+        "alternatives": alts[:3],
+        "detected": detected,
+        "source": source or "auto",
+        "target": dst_code,
+        "direction": f"{source or 'auto'}-{dst_code}",
+    }
 
 
 def ask_ai(ai_cfg: dict, mode: str, history: list[dict], prompt: str, user_role: str = "liza") -> str:

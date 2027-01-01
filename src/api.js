@@ -118,14 +118,21 @@
     }
   }
 
-  async function translate(text, direction) {
+  async function translate(text, sourceOrDir, target) {
     if (!apiBase || !text) return { ok: false, error: 'offline' };
     const ctx = getTgContext();
+    const body = { text, key: apiKey, init_data: ctx.initData, role: roleOverride || undefined };
+    if (target) {
+      body.source = sourceOrDir || 'auto';
+      body.target = target;
+    } else {
+      body.direction = sourceOrDir || 'ru-fr';
+    }
     try {
       const resp = await fetch(`${apiBase}/api/translate`, {
         method: 'POST',
         headers: buildHeaders(),
-        body: JSON.stringify({ text, direction: direction || 'ru-fr', key: apiKey, init_data: ctx.initData, role: roleOverride || undefined }),
+        body: JSON.stringify(body),
       });
       return await resp.json();
     } catch (e) {

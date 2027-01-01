@@ -243,6 +243,27 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.assertEqual(parsed[1]["t"], 21.86)
         self.assertEqual(parsed[2]["t"], 65.5)
 
+    def test_universal_translator_languages_and_chunking(self):
+        for code in ("auto", "ru", "fr", "en", "ja", "ko", "de", "es", "it", "zh-CN", "tr", "ar"):
+            self.assertIn(code, music_api.SUPPORTED_LANGS)
+        # Короткий текст остаётся одним чанком
+        self.assertEqual(music_api._split_chunks("Привет мир", max_len=420), ["Привет мир"])
+        # Длинный текст из нескольких предложений делится без потери слов
+        long_text = " ".join(f"Предложение номер {i} про любовь и Париж." for i in range(25))
+        chunks = music_api._split_chunks(long_text, max_len=200)
+        self.assertGreater(len(chunks), 2)
+        self.assertTrue(all(len(c) <= 200 for c in chunks))
+        self.assertEqual(" ".join(chunks), long_text)
+        # Длинная строка без знаков препинания тоже не теряет слова
+        no_punct = " ".join(f"слово{i}" for i in range(80))
+        chunks2 = music_api._split_chunks(no_punct, max_len=120)
+        self.assertTrue(all(len(c) <= 120 for c in chunks2))
+        self.assertEqual(" ".join(chunks2), no_punct)
+        # Одинаковые исходный и целевой языки возвращаются мгновенно без HTTP
+        same = music_api.translate_text("Bonjour", source="fr", target="fr")
+        self.assertEqual(same["translated"], "Bonjour")
+        self.assertEqual(same["detected"], "fr")
+
     def test_db_wishes_coupons_genshin_french_and_admin_views(self):
         w = self.db.add_wish("Хочу круассан в Париже", 101, "Лиза")
         self.assertEqual(w["status"], "new")

@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/style.css?v=13">
-  <link rel="stylesheet" href="src/cards.css?v=13">
-  <link rel="stylesheet" href="src/hub.css?v=13">
+  <link rel="stylesheet" href="src/style.css?v=14">
+  <link rel="stylesheet" href="src/cards.css?v=14">
+  <link rel="stylesheet" href="src/hub.css?v=14">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>
 <body class="mode-hub">
@@ -70,13 +70,20 @@
       <button id="hub-brand-btn" class="hub-brand-btn" type="button" aria-label="Показать приветствие">
         Кирилл <em>&amp;</em> Лиза
       </button>
-      <button id="hub-recap-pill" class="hub-recap-pill" type="button">Итоги 2026</button>
+      <div class="hub-header-right">
+        <button id="hub-theme-btn" class="hub-theme-btn" type="button" title="Сменить тему" aria-label="Сменить тему">
+          <span class="theme-orb" aria-hidden="true"></span>
+        </button>
+        <button id="hub-recap-pill" class="hub-recap-pill" type="button">Итоги 2026</button>
+      </div>
     </header>
 
     <main id="hub-content" class="hub-content"></main>
 
     <div id="mini-player" class="mini-player" aria-hidden="true"></div>
     <div id="track-sheet" class="track-sheet" aria-hidden="true"></div>
+    <div id="theme-sheet" class="theme-sheet" aria-hidden="true"></div>
+    <div id="wish-overlay" class="wish-overlay" aria-hidden="true"></div>
     <audio id="global-audio" preload="none"></audio>
 
     <nav id="hub-nav" class="hub-nav" aria-label="Разделы" style="--tab-idx:0">
@@ -122,14 +129,16 @@
     </div>
   </div>
 
-  <script src="src/config.js?v=13" defer></script>
-  <script src="src/shapes.js?v=13" defer></script>
-  <script src="src/code-panel.js?v=13" defer></script>
-  <script src="src/api.js?v=13" defer></script>
-  <script src="src/splash.js?v=13" defer></script>
-  <script src="src/tools.js?v=13" defer></script>
-  <script src="src/cards.js?v=13" defer></script>
-  <script src="src/hub.js?v=13" defer></script>
-  <script src="src/main.js?v=13" defer></script>
+  <script src="src/config.js?v=14" defer></script>
+  <script src="src/themes.js?v=14" defer></script>
+  <script src="src/shapes.js?v=14" defer></script>
+  <script src="src/code-panel.js?v=14" defer></script>
+  <script src="src/api.js?v=14" defer></script>
+  <script src="src/splash.js?v=14" defer></script>
+  <script src="src/tools.js?v=14" defer></script>
+  <script src="src/wish-banner.js?v=14" defer></script>
+  <script src="src/cards.js?v=14" defer></script>
+  <script src="src/hub.js?v=14" defer></script>
+  <script src="src/main.js?v=14" defer></script>
 </body>
 </html>

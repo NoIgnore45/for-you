@@ -3,6 +3,8 @@ const assert = require('assert');
 const H = require('../src/hub.js');
 const G = require('../src/splash.js');
 const T = require('../src/tools.js');
+const TH = require('../src/themes.js');
+const WB = require('../src/wish-banner.js');
 
 // Приветствие по времени суток
 assert.strictEqual(H.getGreeting(8, 'Лиза'), 'Bonjour, Лиза');
@@ -93,4 +95,27 @@ assert.strictEqual(fri.items.length, 6);
 
 assert.strictEqual(T.formatTimeMMSS(1505), '25:05');
 
-console.log('✓ все тесты хаба, таймера, доступа и инструментов пройдены');
+// Живые темы оформления (8 тем: 6 тёмных + 2 светлые)
+assert.strictEqual(TH.THEMES.length, 8);
+assert.strictEqual(TH.THEMES.filter((x) => x.isLight).length, 2);
+assert.strictEqual(TH.getById('fontaine').id, 'fontaine');
+assert.strictEqual(TH.getById('latte').isLight, true);
+assert.strictEqual(TH.getById('porcelain').isLight, true);
+assert.strictEqual(TH.getById('unknown_id').id, 'obsidian');
+for (const th of TH.THEMES) {
+  assert(th.vars['--bg'] && th.vars['--ink'] && th.vars['--champagne'] && th.canvas && th.canvas.bg);
+}
+
+// Иллюстрированный 5★ баннер «Только для Лизы»
+const genshinIds = ['liza_c6', 'fontaine', 'resin', 'smile_r5', 'teyvat_star', 'garant'];
+for (const id of genshinIds) {
+  const svg = WB.getItemArt(id);
+  assert(svg.includes('<svg'), `SVG art missing for ${id}`);
+}
+assert(WB.getBannerHeroArt().includes('<svg'));
+const fakeItems = genshinIds.map((id, i) => ({ id, name: `Item ${i}`, element: '5★', lore: 'Lore' }));
+const htmlBanner = WB.renderBannerCard(fakeItems, ['liza_c6', 'fontaine'], fakeItems[0]);
+assert.strictEqual((htmlBanner.match(/class="wb-slot(?:\s|")/g) || []).length, 6);
+assert(htmlBanner.includes('Item 0'));
+
+console.log('✓ все тесты хаба, таймера, доступа, тем, баннера и инструментов пройдены');

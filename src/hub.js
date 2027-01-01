@@ -49,7 +49,7 @@
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
-    swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16m0 0-4-4m4 4-4 4M20 16H4m0 0 4-4m-4 4 4 4"/></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
     camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
@@ -140,16 +140,50 @@
     const Scene = window.LoveScene;
     const Gate = window.LoveGate;
     const Tools = window.LoveTools;
+    const Themes = window.LoveThemes;
+    const WishBanner = window.LoveWishBanner;
 
     const rootEl = document.getElementById('hub');
     const contentEl = document.getElementById('hub-content');
     const navEl = document.getElementById('hub-nav');
     const miniPlayerEl = document.getElementById('mini-player');
     const trackSheetEl = document.getElementById('track-sheet');
+    const themeSheetEl = document.getElementById('theme-sheet');
+    const themeBtn = document.getElementById('hub-theme-btn');
     const audioEl = document.getElementById('global-audio');
     const recapPill = document.getElementById('hub-recap-pill');
     const brandBtn = document.getElementById('hub-brand-btn');
     if (!rootEl || !contentEl || !navEl) return;
+
+    const LANGS = [
+      ['auto', 'Автоопределение'],
+      ['ru', 'Русский'],
+      ['fr', 'Французский'],
+      ['en', 'Английский'],
+      ['ja', 'Японский'],
+      ['ko', 'Корейский'],
+      ['de', 'Немецкий'],
+      ['es', 'Испанский'],
+      ['it', 'Итальянский'],
+      ['zh-CN', 'Китайский'],
+      ['pt', 'Португальский'],
+      ['tr', 'Турецкий'],
+      ['pl', 'Польский'],
+      ['uk', 'Украинский'],
+      ['cs', 'Чешский'],
+      ['nl', 'Нидерландский'],
+      ['sv', 'Шведский'],
+      ['fi', 'Финский'],
+      ['el', 'Греческий'],
+      ['ar', 'Арабский'],
+      ['he', 'Иврит'],
+      ['hi', 'Хинди'],
+      ['vi', 'Вьетнамский'],
+      ['th', 'Тайский'],
+      ['kk', 'Казахский'],
+    ];
+    const LANG_NAME = Object.fromEntries(LANGS);
+    const QUICK_DST = [['fr', 'FR'], ['en', 'EN'], ['ru', 'RU'], ['ja', 'JA'], ['ko', 'KO'], ['de', 'DE'], ['es', 'ES'], ['zh-CN', 'ZH']];
 
     const frCard = (CFG.cards || []).find((c) => c.type === 'french') || { items: [] };
     const gCard = (CFG.cards || []).find((c) => c.type === 'genshin') || { items: [] };
@@ -219,11 +253,14 @@
       lyricsSynced: [],
       lyricsPlain: '',
       lyricsActiveIdx: -1,
-      // Инструменты (Переводчик, Геншин)
-      trDir: 'ru-fr',
+      // Инструменты (Универсальный переводчик, Геншин) + живые темы
+      themeSheetOpen: params.get('themes') === '1',
+      trSrc: 'auto',
+      trDst: 'fr',
       trDraft: '',
       trResult: null,
       trBusy: false,
+      trCopied: false,
       resinVal: savedResin.val,
       resinAt: savedResin.at,
       resinInput: String(savedResin.val),
@@ -904,7 +941,7 @@
       `;
     }
 
-    /* ---------------- Вкладка «Помощник» (Французский · Геншин) ---------------- */
+    /* ---------------- Вкладка «Помощник» (Переводчик всех языков · Геншин) ---------------- */
     function renderToolsTab() {
       const sub = state.toolSub === 'genshin' ? 'genshin' : 'french';
       const segIdx = sub === 'french' ? 0 : 1;
@@ -913,18 +950,30 @@
       if (sub === 'french') {
         const frItem = (frCard.items || [])[state.frenchIdx] || null;
         const isFrFav = state.frenchFavs.includes(state.frenchIdx);
-        const isRuToFr = state.trDir === 'ru-fr';
         const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
+        const dstOpts = LANGS.filter(([code]) => code !== 'auto');
+        const detName = state.trResult && state.trResult.detected ? (LANG_NAME[state.trResult.detected] || state.trResult.detected.toUpperCase()) : '';
         inner = `
           <div class="card card-paper">
             <div class="card-head-row">
-              <span class="label accent">Переводчик FR ↔ RU</span>
-              <button type="button" class="pill-mini" data-hub="tr-swap"><span class="btn-ico">${ICO.swap}</span>${isRuToFr ? 'RU → FR' : 'FR → RU'}</button>
+              <span class="label accent">Переводчик · все языки</span>
+              ${detName ? `<span class="hint-sm">язык: ${esc(detName)}</span>` : '<span class="hint-sm">24+ языка</span>'}
+            </div>
+            <div class="tr-lang-bar">
+              <select class="lang-select" data-bind="trSrc" aria-label="Исходный язык">
+                ${LANGS.map(([code, lbl]) => `<option value="${esc(code)}"${state.trSrc === code ? ' selected' : ''}>${esc(lbl)}</option>`).join('')}
+              </select>
+              <button type="button" class="icon-btn" data-hub="tr-swap" title="Поменять языки" aria-label="Поменять языки">${ICO.swap}</button>
+              <select class="lang-select" data-bind="trDst" aria-label="Язык перевода">
+                ${dstOpts.map(([code, lbl]) => `<option value="${esc(code)}"${state.trDst === code ? ' selected' : ''}>${esc(lbl)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="chip-row">
+              ${QUICK_DST.map(([code, short]) => `<button type="button" class="pill${state.trDst === code ? ' on' : ''}" data-hub="tr-dst" data-lang="${code}">${short}</button>`).join('')}
             </div>
             <div class="stack-sm">
-              <input type="text" class="field" data-bind="trDraft" maxlength="350"
-                placeholder="${isRuToFr ? 'Введи фразу по-русски…' : 'Écris une phrase en français…'}" value="${esc(state.trDraft)}">
-              <button type="button" class="btn-accent" data-hub="tr-go" ${state.trBusy ? 'disabled' : ''}>${state.trBusy ? 'Перевожу…' : 'Перевести'}</button>
+              <textarea class="field tr-area" rows="2" data-bind="trDraft" maxlength="1000" placeholder="Введи любой текст для перевода…">${esc(state.trDraft)}</textarea>
+              <button type="button" class="btn-accent" data-hub="tr-go" ${state.trBusy ? 'disabled' : ''}>${state.trBusy ? 'Перевожу…' : `Перевести → ${esc(LANG_NAME[state.trDst] || state.trDst)}`}</button>
             </div>
             ${state.trResult ? `
               <div class="tr-box">
@@ -932,6 +981,10 @@
                 ${state.trResult.alternatives && state.trResult.alternatives.length ? `
                   <div class="tr-alts">Варианты: ${state.trResult.alternatives.map((a) => esc(a)).join(' · ')}</div>
                 ` : ''}
+                <div class="tr-foot-acts">
+                  <button type="button" class="pill-mini" data-hub="tr-speak"><span class="btn-ico">${ICO.vol}</span>Озвучить</button>
+                  <button type="button" class="pill-mini" data-hub="tr-copy">${state.trCopied ? '✓ Скопировано' : 'Копировать'}</button>
+                </div>
               </div>
             ` : ''}
           </div>
@@ -965,6 +1018,11 @@
         const gItems = gCard.items || [];
         const gLast = state.genshinLast;
         inner = `
+          <!-- Иллюстрированный 5★-баннер Лизы с артами и анимацией золотого метеора -->
+          ${WishBanner
+            ? WishBanner.renderBannerCard(gItems, state.genshinPulled, gLast)
+            : `<div class="card card-teyvat"><button type="button" class="btn-accent" data-hub="genshin-pull">✦ Помолиться · 160</button></div>`}
+
           ${resin ? `
             <div class="card card-teyvat">
               <div class="card-head-row">
@@ -1020,21 +1078,6 @@
               </div>
             </div>
           ` : ''}
-
-          <div class="card card-teyvat">
-            <div class="card-head-row">
-              <span class="label accent">Молитва · 5★</span>
-              <span class="mono-dim">✦ ∞ · ${state.genshinPulled.length}/${gItems.length}</span>
-            </div>
-            ${gLast ? `
-              <div class="teyvat-drop${state.genshinFlash ? ' flash' : ''}">
-                <div class="td-stars">★ ★ ★ ★ ★</div>
-                <div class="td-name">${esc(gLast.name)}</div>
-                <div class="td-lore">${esc(gLast.lore)}</div>
-              </div>
-            ` : `<p class="muted-p">Гарант 100% на 5★ — без проигрыша 50/50.</p>`}
-            <button type="button" class="btn-accent" data-hub="genshin-pull">✦ Помолиться · 160</button>
-          </div>
         `;
       }
 
@@ -1042,7 +1085,7 @@
         <section class="${sectionCls()}">
           <div class="seg-tabs seg-2" style="--seg-idx:${segIdx}">
             <div class="seg-thumb" aria-hidden="true"></div>
-            <button type="button" class="seg-tab${sub === 'french' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="french">Французский</button>
+            <button type="button" class="seg-tab${sub === 'french' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="french">Переводчик</button>
             <button type="button" class="seg-tab${sub === 'genshin' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="genshin">Геншин</button>
           </div>
           <div class="sub-pane${state.animateSub ? ' sub-enter' : ''}">${inner}</div>
@@ -1603,6 +1646,65 @@
       });
     }
 
+    /* ---------------- Живой выбор темы (8 палитр в реальном времени) ---------------- */
+    function renderThemeSheet() {
+      if (!themeSheetEl || !Themes) return;
+      if (!state.themeSheetOpen) {
+        themeSheetEl.classList.remove('open');
+        themeSheetEl.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      const cur = Themes.getActive();
+      themeSheetEl.innerHTML = `
+        <div class="thm-backdrop" data-thm="close"></div>
+        <div class="thm-panel">
+          <div class="card-head-row">
+            <span class="label accent">Тема оформления</span>
+            <button type="button" class="icon-btn" data-thm="close" aria-label="Закрыть">✕</button>
+          </div>
+          <p class="muted-p">Меняется мгновенно в реальном времени вместе с небом.</p>
+          <div class="thm-grid">
+            ${Themes.THEMES.map((t) => `
+              <button type="button" class="thm-card${cur.id === t.id ? ' on' : ''}" data-thm="pick" data-id="${esc(t.id)}">
+                <div class="thm-swatches">
+                  <i style="background:${t.swatches[0]}"></i>
+                  <i style="background:${t.swatches[1]}"></i>
+                  <i style="background:${t.swatches[2]}"></i>
+                </div>
+                <div class="thm-name">${esc(t.name)}</div>
+                <div class="thm-desc">${esc(t.desc)}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      themeSheetEl.classList.add('open');
+      themeSheetEl.setAttribute('aria-hidden', 'false');
+    }
+
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        state.themeSheetOpen = !state.themeSheetOpen;
+        haptic('light');
+        renderThemeSheet();
+      });
+    }
+    if (themeSheetEl) {
+      themeSheetEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-thm]');
+        if (!b) return;
+        if (b.dataset.thm === 'close') {
+          state.themeSheetOpen = false;
+          renderThemeSheet();
+        } else if (b.dataset.thm === 'pick' && Themes) {
+          Themes.applyTheme(b.dataset.id, true);
+          spark(e, 'gold', 0.9);
+          haptic('soft');
+          renderThemeSheet();
+        }
+      });
+    }
+
     function render() {
       const idx = Math.max(0, TABS.indexOf(state.tab));
       navEl.style.setProperty('--tab-idx', String(idx));
@@ -1615,6 +1717,7 @@
       else if (state.tab === 'plans') contentEl.innerHTML = renderPlansTab();
       else { contentEl.innerHTML = renderTogetherTab(); mountSketchpad(); }
       renderMiniPlayer();
+      renderThemeSheet();
       state.genshinFlash = false;
       state.animateEntry = false;
       state.animateSub = false;
@@ -1692,8 +1795,14 @@
       }
     });
 
-    // Загрузка аватарок из галереи телефона прямо внутри мини-аппа
+    // Загрузка аватарок из галереи + переключение языков в <select>
     contentEl.addEventListener('change', (e) => {
+      const bindKey = e.target.dataset && e.target.dataset.bind;
+      if (bindKey && bindKey in state) {
+        state[bindKey] = e.target.value;
+        if (bindKey === 'trSrc' || bindKey === 'trDst') { state.trResult = null; render(); }
+        return;
+      }
       const role = e.target.dataset && e.target.dataset.avatarRole;
       if (!role || !e.target.files || !e.target.files[0]) return;
       fileToAvatarDataUrl(e.target.files[0]).then((dataUrl) => {
@@ -2043,6 +2152,13 @@
         haptic(has ? 'light' : 'success');
         render();
         sendEvent('french_fav', { idx: fi, fr: item.fr, ru: item.ru });
+      } else if (act === 'genshin-inspect') {
+        const gid = btn.dataset.id;
+        const found = (gCard.items || []).find((it) => it.id === gid);
+        if (!found) return;
+        state.genshinLast = found;
+        haptic('light');
+        render();
       } else if (act === 'genshin-pull') {
         const items = gCard.items || [];
         if (!items.length) return;
@@ -2055,10 +2171,18 @@
           state.genshinPulled = state.genshinPulled.concat(pick.id);
           writeStore(ST_GENSHIN, state.genshinPulled);
         }
-        spark(e, 'gold', 1.6);
-        haptic('success');
         render();
         sendEvent('genshin_pull', { id: pick.id, name: pick.name });
+        if (WishBanner && WishBanner.playWishOverlay) {
+          WishBanner.playWishOverlay(pick, {
+            onHaptic: haptic,
+            onBurst: () => { if (Scene && Scene.burst) Scene.burst(window.innerWidth / 2, window.innerHeight * 0.42, 'gold', 1.8); },
+            onAgain: () => { const b = contentEl.querySelector('[data-hub="genshin-pull"]'); if (b) b.click(); },
+          });
+        } else {
+          spark(e, 'gold', 1.6);
+          haptic('success');
+        }
       } else if (act === 'music-src') {
         state.musicSrc = btn.dataset.src || 'all';
         haptic('light');
@@ -2171,21 +2295,54 @@
         haptic('light');
         render();
       } else if (act === 'tr-swap') {
-        state.trDir = state.trDir === 'ru-fr' ? 'fr-ru' : 'ru-fr';
+        const prevSrc = state.trSrc;
+        const prevDst = state.trDst;
+        state.trSrc = prevDst;
+        state.trDst = prevSrc === 'auto' ? (prevDst === 'ru' ? 'fr' : 'ru') : prevSrc;
+        if (state.trResult && state.trResult.translated) {
+          state.trDraft = state.trResult.translated;
+        }
         state.trResult = null;
+        haptic('light');
+        render();
+      } else if (act === 'tr-dst') {
+        state.trDst = btn.dataset.lang || 'fr';
         haptic('light');
         render();
       } else if (act === 'tr-go') {
         const txt = (state.trDraft || '').trim();
         if (!txt || !Api || !Api.translate) return;
         state.trBusy = true;
+        state.trCopied = false;
         render();
-        Api.translate(txt, state.trDir).then((res) => {
+        Api.translate(txt, state.trSrc, state.trDst).then((res) => {
           state.trBusy = false;
           state.trResult = res && res.ok ? res : { translated: 'Нет связи с переводчиком', alternatives: [] };
           haptic('soft');
           if (state.tab === 'tools') render();
         });
+      } else if (act === 'tr-speak') {
+        if (!state.trResult || !state.trResult.translated) return;
+        try {
+          if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(state.trResult.translated);
+            u.lang = state.trDst || 'fr';
+            window.speechSynthesis.speak(u);
+            haptic('light');
+          }
+        } catch (err) { /* noop */ }
+      } else if (act === 'tr-copy') {
+        if (!state.trResult || !state.trResult.translated) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(state.trResult.translated);
+          }
+        } catch (err) { /* noop */ }
+        state.trCopied = true;
+        haptic('success');
+        render();
+        setTimeout(() => { state.trCopied = false; if (state.tab === 'tools') render(); }, 1800);
       } else if (act === 'resin-save') {
         const v = Math.max(0, Math.min(200, Math.floor(Number(state.resinInput) || 0)));
         state.resinVal = v;
@@ -2211,6 +2368,21 @@
     });
 
     render();
+
+    if (params.get('pause') === '1' && params.get('wish')) {
+      const wList = (gCard && gCard.items) || [];
+      const demoItem = wList.find((x) => x.id === params.get('wish')) || wList[0];
+      if (demoItem) {
+        state.genshinPulled = [demoItem.id, 'fontaine', 'resin'].filter((v, i, a) => a.indexOf(v) === i);
+        state.genshinLast = demoItem;
+        render();
+        if (params.get('wishoverlay') === '1' && window.LoveWishBanner) {
+          window.LoveWishBanner.playWishOverlay(demoItem, {});
+          const wo = document.getElementById('wish-overlay');
+          if (wo) { wo.classList.remove('phase-meteor'); wo.classList.add('phase-reveal'); }
+        }
+      }
+    }
 
     if (Api && params.get('pause') !== '1') {
       Api.fetchState(dk).then((st) => { if (st) applyServerState(st); });

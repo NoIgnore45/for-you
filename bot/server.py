@@ -732,7 +732,12 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
 
             if parsed.path == "/api/translate":
                 try:
-                    res = music_api.translate_text(str(body.get("text") or ""), str(body.get("direction") or "ru-fr"))
+                    res = music_api.translate_text(
+                        str(body.get("text") or ""),
+                        direction=str(body.get("direction") or ""),
+                        source=str(body.get("source") or ""),
+                        target=str(body.get("target") or ""),
+                    )
                     self._send_json({"ok": True, **res})
                 except Exception as e:
                     self._send_json({"ok": False, "error": str(e)}, 400)
