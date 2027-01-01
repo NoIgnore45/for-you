@@ -1,6 +1,9 @@
 /**
- * Геометрия и 3D-поля яркости: разбивает сердце и ёлку на плотную сетку символов.
- * Чистые функции без DOM — их можно тестировать в Node (см. tests/).
+ * Геометрия и 3D-поля яркости:
+ *  • Сердце — плотная, ровная, симметричная мозаика без дырок (чёткий контур как на видео).
+ *  • Ореол — симметричное круглое облако читаемых зелёных слов с аккуратным отступом от сердца.
+ *  • Ёлка — 7 пышных ярусов с чистым силуэтом (без рваных висящих краёв) и правильным шагом букв.
+ * Чистые функции без DOM — тестируются в Node (см. tests/shapes.test.js).
  */
 (function (root, factory) {
   const api = factory();
@@ -20,7 +23,7 @@
     };
   }
 
-  /** Плавный детерминированный 2D-шум [0..1] для органичных пучков хвои и облаков ореола */
+  /** Плавный детерминированный 2D-шум [0..1] */
   function hash2(ix, iy) {
     let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
     n = (n ^ (n >>> 13)) >>> 0;
@@ -48,93 +51,117 @@
   }
 
   /** Бесконечный поток символов из списка слов */
-  function textStream(words) {
-    const chars = Array.from(words.join(' ') + ' ');
+  function textStream(words, stripSpaces) {
+    const raw = words.join(stripSpaces ? '' : ' ') + (stripSpaces ? '' : ' ');
+    const chars = Array.from(stripSpaces ? raw.replace(/\s+/g, '') : raw);
     let i = 0;
     return () => chars[i++ % chars.length];
   }
 
-  /** Неявное уравнение сердца: <= 0 внутри */
+  /**
+   * Неявное уравнение классического пышного сердца: <= 0 внутри.
+   * Ось Y чуть сжата (1.06), чтобы доли были округлыми и гармоничными, как на видео.
+   */
   function heartImplicit(X, Y) {
-    const a = X * X + Y * Y - 1;
-    return a * a * a - X * X * Y * Y * Y;
+    const ys = Y * 1.06;
+    const a = X * X + ys * ys - 1;
+    return a * a * a - X * X * ys * ys * ys;
   }
 
   /**
-   * Сердце с 3D-глубиной + читаемый «ореол» из зелёных слов вокруг.
-   * Ореол фильтруется связными облаками шума, чтобы читались целые слова.
+   * Сердце (сплошная плотная мозаика без пробелов и дыр) +
+   * симметричный округлый ореол из читаемых зелёных слов с чистым зазором вокруг сердца.
    * @returns {{heart: Array, halo: Array}}
    */
-  function sampleHeart({ cx, cy, width, cellW, cellH, words, rand }) {
-    const k = 1.16 / (width / 2);
-    const nextHeart = textStream(words);
-    const nextHalo = textStream(words.slice().reverse());
+  function sampleHeart({ cx, cy, width, cellW, cellH, tileStep, words, rand }) {
+    const k = 1.14 / (width / 2);
+    const nextHeart = textStream(words, true);   // без пробелов — идеально ровный силуэт!
+    const nextHalo = textStream(words, false);
     const heart = [];
     const halo = [];
-    const ext = width * 0.86;
-    const cols = Math.ceil(ext / cellW);
-    const rows = Math.ceil(ext / cellH);
+
+    // 1. Само сердце — плотная ювелирная квадратная сетка (чёткий контур без дырок)
+    const step = tileStep || Math.min(cellW, cellH);
+    const halfSpan = width * 0.54;
+    const hCols = Math.ceil(halfSpan / step);
+    const hRows = Math.ceil(halfSpan / step);
+
+    for (let r = -hRows; r <= hRows; r++) {
+      const y = cy + r * step;
+      for (let c = -hCols; c <= hCols; c++) {
+        const x = cx + c * step;
+        const X = (x - cx) * k;
+        const Y = -(y - cy) * k + 0.1;
+        const f = heartImplicit(X, Y);
+        if (f > 0) continue;
+
+        const ch = nextHeart();
+        // 3D-выпуклость (0 у края, ~1 в центре долей) + огранка кристалла
+        const depth = Math.min(1, Math.pow(Math.max(0, -f), 0.34) * 1.25);
+        const facet = fbm2(X * 6.2 + 2.7, Y * 6.2 - 1.9);
+        heart.push({
+          x, y, ch,
+          isTile: true,
+          nx: X / 1.14,
+          ny: (Y - 0.1) / 1.14,
+          depth,
+          facet,
+        });
+      }
+    }
+
+    // 2. Зелёный ореол — симметричный ровный круг/овал вокруг сердца с аккуратным зазором!
+    const haloR = width * 0.74;
+    const cols = Math.ceil(haloR / cellW);
+    const rows = Math.ceil(haloR / cellH);
 
     for (let r = -rows; r <= rows; r++) {
       const y = cy + r * cellH;
       for (let c = -cols; c <= cols; c++) {
         const x = cx + c * cellW;
         const X = (x - cx) * k;
-        const Y = -(y - cy) * k + 0.11;
-        const f = heartImplicit(X, Y);
+        const Y = -(y - cy) * k + 0.1;
 
-        if (f <= 0) {
-          const ch = nextHeart();
-          if (ch === ' ') continue;
-          // 3D-выпуклость (0 у края, ~1 в центре долей сердца)
-          const depth = Math.min(1, Math.pow(Math.max(0, -f), 0.36) * 1.18);
-          // Огранка / кристалличность для перелива как на видео
-          const facet = fbm2(X * 5.2 + 3.1, Y * 5.2 - 2.4);
-          heart.push({
-            x, y, ch,
-            nx: X / 1.16,
-            ny: (Y - 0.11) / 1.16,
-            depth,
-            facet,
-          });
-          continue;
-        }
+        // Чёткий тёмный зазор (1.10x) вокруг красного сердца — зелёные буквы НЕ залезают на контур!
+        if (heartImplicit(X / 1.1, Y / 1.1) <= 0) continue;
 
-        // Ореол: аккуратная изумрудная оболочка вокруг сердца из читаемых фраз
-        let sc = 0;
-        if (heartImplicit(X / 1.13, Y / 1.13) <= 0) sc = 1.0;
-        else if (heartImplicit(X / 1.26, Y / 1.26) <= 0) sc = 0.65;
-        else if (heartImplicit(X / 1.38, Y / 1.38) <= 0) sc = 0.34;
-        if (!sc) continue;
+        // Симметричная мягкая внешняя граница (круг/скруглённый ромб, без вытянутых «ушей»!)
+        const dx = (x - cx) / haloR;
+        const dy = (y - cy) / (haloR * 1.04);
+        const dist = Math.hypot(dx, dy);
+        // Едва заметная органичная кромка (±6%), строго симметричная по общему силуэту
+        const edgeLimit = 0.94 + 0.08 * (fbm2(dx * 3.2 + 5.1, dy * 3.2 - 2.3) - 0.5);
+        if (dist > edgeLimit) continue;
 
-        // Связный шум (вытянут по горизонтали, чтобы слова шли строчками, а не отдельными буквами)
-        const patch = fbm2(X * 2.4 + 7.4, Y * 4.6 - 3.2);
-        const threshold = 0.96 - sc * 0.64;
-        if (patch > threshold) {
-          const ch = nextHalo();
-          if (ch === ' ') continue;
-          const intensity = Math.min(1, ((patch - threshold) / (1 - threshold + 0.15)) * sc);
-          halo.push({
-            x,
-            y,
-            ch,
-            ring: Math.max(0.25, intensity),
-          });
-        }
+        const ch = nextHalo();
+        if (ch === ' ') continue;
+
+        // Мягкое затухание яркости к краям и деликатные «облака» яркости внутри ореола
+        const radialFade = Math.max(0, 1 - Math.pow(dist / edgeLimit, 2.2));
+        const cloud = 0.35 + 0.65 * fbm2(dx * 3.8 + 1.4, dy * 5.2 - 3.7);
+        const ring = Math.min(1, radialFade * cloud * 1.25);
+        if (ring < 0.12) continue;
+
+        halo.push({
+          x, y, ch,
+          isTile: false,
+          ring,
+        });
       }
     }
+
     return { heart, halo };
   }
 
   /**
-   * Силуэт пышной многоярусной ёлки с естественными волнистыми лапами.
+   * Силуэт пышной 7-ярусной ёлки с аккуратными округлыми лапами (без рваных хвостов внизу).
    * @param {number} u     0 (верхушка) … 1 (основание)
    * @param {number} dxn   смещение от оси, нормированное на полуширину
    * @param {number} tiers число ярусов (обычно 7)
    * @returns {{tier:number, r:number, edge:number, tuft:number}|null}
    */
   function treeShape(u, dxn, tiers) {
-    if (u < 0 || u > 1.04) return null;
+    if (u < 0 || u > 1.02) return null;
     const ad = Math.abs(dxn);
     let best = null;
 
@@ -144,33 +171,29 @@
       const end = 0.19 + frac * 0.81;
       if (u < start) continue;
 
-      // Ширина яруса: от узкой вершины к пышному основанию
-      const wb = 0.25 + 0.75 * Math.pow(frac, 0.86);
-      const ws = k === 0 ? 0.025 : wb * 0.2;
+      const wb = 0.25 + 0.75 * Math.pow(frac, 0.88);
+      const ws = k === 0 ? 0.025 : wb * 0.22;
       const span = Math.max(1e-6, end - start);
 
-      // Провисающий, волнистый край лап (мягкий — без оторванных одиночных букв)
       const rad = Math.min(ad / wb, 1);
+      const isLast = k === tiers - 1;
+      // На нижнем ярусе кромка мягче, чтобы внизу не было «бахромы» из одиночных букв
+      const scallopAmp = isLast ? 0.008 : 0.013;
       const scallop =
-        0.015 * Math.sin(dxn * (15 + k * 2.5) + k * 4.3) +
-        0.008 * Math.sin(dxn * (34 + k * 3.1) - k * 1.9);
-      const droop = (k === tiers - 1 ? 0.022 : 0.045) * Math.pow(rad, 1.85);
-      const endEff = Math.min(1.01, end - 0.018 + droop + scallop);
+        scallopAmp * Math.sin(dxn * (14 + k * 2.2) + k * 4.3) +
+        (scallopAmp * 0.45) * Math.sin(dxn * (28 + k * 2.8) - k * 1.9);
+      const droop = (isLast ? 0.012 : 0.036) * Math.pow(rad, 1.9);
+      const endEff = Math.min(1.0, end - 0.016 + droop + scallop);
       if (u > endEff) continue;
 
       const rRaw = Math.min(1, (u - start) / span);
-      // Вогнуто-выпуклая форма хвойного яруса
-      let hw = ws + (wb - ws) * Math.pow(rRaw, k === 0 ? 0.85 : 1.08);
-      // Лёгкая природная неровность боковых ветвей
-      hw *= 1 + 0.075 * Math.sin(u * 48 + k * 3.7) * Math.pow(rRaw, 0.5)
-        + 0.04 * Math.cos(u * 92 - k * 2.1);
+      let hw = ws + (wb - ws) * Math.pow(rRaw, k === 0 ? 0.85 : 1.05);
+      hw *= 1 + 0.055 * Math.sin(u * 44 + k * 3.7) * Math.pow(rRaw, 0.5);
 
       if (ad <= hw) {
         const r = Math.min(1, (u - start) / Math.max(1e-6, endEff - start));
         const edge = Math.min(1, ad / Math.max(1e-6, hw));
-        // Текстура пучков хвои (светлые гребни ветвей и тени между ними)
-        const tuft = fbm2(dxn * 6.5 + k * 2.7, u * 16.0 - k * 1.3);
-        // Берём самый верхний перекрывающий ярус (ближе к зрителю)
+        const tuft = fbm2(dxn * 6.2 + k * 2.7, u * 15.0 - k * 1.3);
         best = { tier: k, r, edge, tuft };
       }
     }
@@ -178,12 +201,12 @@
   }
 
   /** Пышная ёлка, заполненная словами с 3D-атрибутами веток */
-  function sampleTree({ cx, top, bottom, halfWidth, cellW, cellH, words, rand, tiers = 7, dropout = 0.025 }) {
-    const next = textStream(words);
+  function sampleTree({ cx, top, bottom, halfWidth, cellW, cellH, words, rand, tiers = 7, dropout = 0.02 }) {
+    const next = textStream(words, false);
     const out = [];
     const h = bottom - top;
-    const cols = Math.ceil((halfWidth * 1.12) / cellW);
-    const rows = Math.ceil((h * 1.05) / cellH);
+    const cols = Math.ceil((halfWidth * 1.08) / cellW);
+    const rows = Math.ceil((h * 1.02) / cellH);
 
     for (let r = 0; r <= rows; r++) {
       const y = top + r * cellH;
