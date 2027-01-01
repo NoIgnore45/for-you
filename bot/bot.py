@@ -15,6 +15,8 @@ Telegram-бот для мини-аппа «для тебя».
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -116,22 +118,38 @@ def build_start_message(cfg: Config, bot_username: str) -> dict:
 class TelegramAPI:
     def __init__(self, token: str):
         self.base = f"https://api.telegram.org/bot{token}/"
+        # Системный curl (на Windows использует Schannel) стабильнее urllib при DPI/ограничениях сети
+        self.curl = shutil.which("curl.exe") or shutil.which("curl")
+
+    def _post_curl(self, url: str, body: bytes, timeout: float) -> dict:
+        proc = subprocess.run(
+            [self.curl, "-sS", "-m", str(int(max(1, timeout))),
+             "-H", "Content-Type: application/json", "--data-binary", "@-", url],
+            input=body,
+            capture_output=True,
+            timeout=timeout + 5,
+        )
+        if proc.returncode != 0:
+            err = proc.stderr.decode("utf-8", "replace").strip() or f"curl exit {proc.returncode}"
+            raise OSError(err)
+        return json.loads(proc.stdout.decode("utf-8") or "{}")
+
+    def _post_urllib(self, url: str, body: bytes, timeout: float) -> dict:
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read().decode("utf-8") or "{}")
 
     def call(self, method: str, *, _timeout: float = 12, _retries: int = 4, **params):
-        req = urllib.request.Request(
-            self.base + method,
-            data=json.dumps(params).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
+        url = self.base + method
+        body = json.dumps(params).encode("utf-8")
         for attempt in range(_retries):
             try:
-                with urllib.request.urlopen(req, timeout=_timeout) as resp:
-                    data = json.load(resp)
+                data = self._post_curl(url, body, _timeout) if self.curl else self._post_urllib(url, body, _timeout)
                 break
-            except urllib.error.HTTPError as e:
-                data = json.loads(e.read().decode("utf-8") or "{}")
-                break
-            except OSError:  # обрыв соединения / таймаут — пробуем ещё
+            except (OSError, subprocess.TimeoutExpired):  # обрыв соединения / таймаут — пробуем ещё
                 if attempt == _retries - 1:
                     raise
                 time.sleep(1.0 * (attempt + 1))
@@ -214,7 +232,7 @@ def main() -> None:
         except KeyboardInterrupt:
             print("\n👋 Бот остановлен.")
             return
-        except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, subprocess.SubprocessError, RuntimeError) as e:
             print(f"⚠️  Нет связи с Telegram ({e}), повтор через 3 с…")
             time.sleep(3)
 
