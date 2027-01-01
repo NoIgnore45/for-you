@@ -186,9 +186,9 @@ def get_vk_recommendations(vk_cfg: dict | None, track_id: str = "", query: str =
     if track_id and re.match(r"^-?\d+_\d+$", track_id):
         params["target_audio"] = track_id
     data, _ = _vk_method("audio.getRecommendations", params, vk_cfg)
-    if "error" in data:
+    items = (data.get("response") or {}).get("items") or [] if "error" not in data else []
+    if not items:
         return search_vk(query or "Top 100", vk_cfg, limit=limit)
-    items = (data.get("response") or {}).get("items") or []
     return _normalize_vk_api_items(items, limit=limit)
 
 
