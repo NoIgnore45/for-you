@@ -94,11 +94,13 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                  allowed_ids: set[int] | None = None,
                  allowed_usernames: set[str] | None = None,
                  ai_cfg: dict | None = None,
-                 on_send_audio: Callable | None = None):
+                 on_send_audio: Callable | None = None,
+                 vk_cfg: dict | None = None):
     """Фабрика HTTP-обработчика с проверкой доступа только для двоих."""
     allow_ids = allowed_ids or ({admin_id} if admin_id else set())
     allow_names = {u.lstrip("@").lower() for u in (allowed_usernames or {"noignore1", "cherby0"}) if u}
     ai_settings = ai_cfg or {}
+    vk_settings = vk_cfg or {}
     last_hug_notify = {"ts": 0.0}
     last_visit_notify = {"ts": 0.0}
 
@@ -111,12 +113,13 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
         ext = ".m4a" if ".m4a" in url.lower() else ".mp3"
         fname = f"track_{track['id']}{ext}"
         dest = MUSIC_DIR / fname
-        music_api.download_audio_to_file(url, dest)
-        db.set_track_local_file(track["id"], fname)
-        return dest
+        saved = music_api.download_audio_to_file(url, dest, vk_cfg=vk_settings)
+        db.set_track_local_file(track["id"], saved.name)
+        return saved
 
     def decorate_state(st: dict) -> dict:
         st["ai_configured"] = bool(ai_settings.get("api_key"))
+        st["vk_music_configured"] = music_api.is_vk_configured(vk_settings)
         return st
 
     def notify(html_text: str, kb: dict | None = None, target_chat: int | None = None):
@@ -356,7 +359,7 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
             audio_url = str(payload.get("audio_url") or "").strip()
             if not title and audio_url:
                 title = urllib.parse.unquote(audio_url.split("?")[0].rsplit("/", 1)[-1]).rsplit(".", 1)[0] or "Трек"
-            if not title or not audio_url.startswith(("http://", "https://")):
+            if not title or not audio_url.startswith(("http://", "https://", "vk://")):
                 return {"ok": False, "error": "bad_track"}
             tr = db.add_track(
                 title=title,
@@ -474,10 +477,47 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                 q = (qs.get("q", [""])[0]).strip()
                 src = (qs.get("src", ["all"])[0]).strip() or "all"
                 try:
-                    items = music_api.search_music(q, src=src)
+                    items = music_api.search_music(q, src=src, vk_cfg=vk_settings)
                     self._send_json({"ok": True, "items": items})
                 except Exception as e:
                     self._send_json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if parsed.path == "/api/music/recommendations":
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                track_id = (qs.get("track_id", [""])[0]).strip()
+                q = (qs.get("q", [""])[0]).strip()
+                try:
+                    items = music_api.get_vk_recommendations(vk_settings, track_id=track_id, query=q, limit=12)
+                    self._send_json({"ok": True, "items": items})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if parsed.path.startswith("/api/music/vk-preview/"):
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                vk_id = parsed.path.rsplit("/", 1)[-1]
+                try:
+                    dest = MUSIC_DIR / f"vkprev_{vk_id}.mp3"
+                    if not (dest.is_file() and dest.stat().st_size > 2048):
+                        dest = music_api.download_audio_to_file(f"vk://{vk_id}", dest, vk_cfg=vk_settings)
+                    data = dest.read_bytes()
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 502)
+                    return
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return
 
             if parsed.path.startswith(("/api/music/stream/", "/api/music/download/")):
@@ -602,10 +642,11 @@ def start_api_server(port: int, db: LoveDB, api_key: str, bot_token: str, admin_
                      on_notify: Callable, allowed_ids: set[int] | None = None,
                      allowed_usernames: set[str] | None = None,
                      ai_cfg: dict | None = None,
-                     on_send_audio: Callable | None = None) -> ThreadingHTTPServer:
+                     on_send_audio: Callable | None = None,
+                     vk_cfg: dict | None = None) -> ThreadingHTTPServer:
     handler = make_handler(
         db, api_key, bot_token, admin_id, on_notify,
-        allowed_ids, allowed_usernames, ai_cfg=ai_cfg, on_send_audio=on_send_audio,
+        allowed_ids, allowed_usernames, ai_cfg=ai_cfg, on_send_audio=on_send_audio, vk_cfg=vk_cfg,
     )
     srv = ThreadingHTTPServer(("127.0.0.1", port), handler)
     t = threading.Thread(target=srv.serve_forever, daemon=True, name="love-api")

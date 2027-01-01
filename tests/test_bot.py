@@ -114,9 +114,56 @@ class DatabaseAndApiTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(req_ai, timeout=5)
             self.assertEqual(ctx.exception.code, 503)
+
+            # /api/music/recommendations без авторизации -> 403
+            with self.assertRaises(urllib.error.HTTPError) as ctx_vk:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/music/recommendations", timeout=5)
+            self.assertEqual(ctx_vk.exception.code, 403)
+
+            # Добавление VK-трека по схеме vk://owner_id_audio_id
+            req_vk = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/event",
+                data=json.dumps({
+                    "type": "track_add",
+                    "payload": {
+                        "title": "Малый повзрослел", "artist": "Макс Корж",
+                        "audio_url": "vk://371745449_456392423", "source": "vk", "is_full": True, "duration": 215,
+                    },
+                    "key": "secret_k",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req_vk, timeout=5) as r:
+                res_vk = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(res_vk["ok"])
+            self.assertEqual(res_vk["track"]["source"], "vk")
+            self.assertEqual(res_vk["track"]["is_full"], 1)
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_vk_music_normalization_and_config(self):
+        self.assertFalse(music_api.is_vk_configured({}))
+        self.assertTrue(music_api.is_vk_configured({"token": "vk1.a.test"}))
+        self.assertTrue(music_api.is_vk_configured({"api_url": "http://127.0.0.1:8000"}))
+
+        # Формат прямого VK API (audio.search)
+        direct_norm = music_api._normalize_vk_api_items([{
+            "owner_id": 371745449, "id": 456392423, "title": "Шантаж", "artist": "Макс Корж",
+            "duration": 190, "album": {"thumb": {"photo_600": "https://img/600.jpg"}},
+        }])
+        self.assertEqual(direct_norm[0]["audio_url"], "vk://371745449_456392423")
+        self.assertEqual(direct_norm[0]["cover_url"], "https://img/600.jpg")
+        self.assertTrue(direct_norm[0]["is_full"])
+
+        # Формат внешнего сервера TraftG/vk-music-bot-api
+        ext_norm = music_api._normalize_vk_api_items([{
+            "id": "-2000123_987654", "title": "Alors on danse", "artist": "Stromae",
+            "duration": 206, "cover_url": "https://img/c.jpg",
+        }])
+        self.assertEqual(ext_norm[0]["audio_url"], "vk://-2000123_987654")
+        self.assertEqual(ext_norm[0]["source"], "vk")
+        self.assertIsNotNone(music_api.find_ffmpeg())
 
     def test_default_start_date_and_empty_upgrade(self):
         self.assertEqual(self.db.get_kv("start_date"), "2026-09-11")

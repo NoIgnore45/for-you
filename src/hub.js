@@ -188,6 +188,7 @@
       coinResult: '',
       // Музыка
       tracks: [],
+      vkMusicConfigured: false,
       musicQuery: '',
       musicSrc: 'all',
       musicSearching: false,
@@ -302,6 +303,7 @@
       if (st.daily && st.daily.day_key === dk) { state.daily = st.daily; writeStore(ST_DAILY, st.daily); }
       if (Array.isArray(st.doodles)) { state.doodles = st.doodles; writeStore(ST_DOODLES, st.doodles); }
       if (Array.isArray(st.tracks)) state.tracks = st.tracks;
+      if (typeof st.vk_music_configured === 'boolean') state.vkMusicConfigured = st.vk_music_configured;
       if (typeof st.ai_configured === 'boolean') state.aiConfigured = st.ai_configured;
       if (Array.isArray(st.ai_messages)) state.aiMessages = st.ai_messages;
       if (Array.isArray(st.wishes)) { state.wishes = st.wishes; writeStore(ST_WISHES, st.wishes); }
@@ -761,13 +763,15 @@
     /* ---------------- Вкладка «Музыка» (поиск по API, плеер, скачивание) ---------------- */
     function renderMusicTab() {
       const fmtDur = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      const srcs = [['all', 'Все'], ['audius', 'Полные'], ['deezer', 'Каталог']];
+      const srcs = state.vkMusicConfigured
+        ? [['all', 'Все'], ['vk', 'VK Music'], ['audius', 'Audius'], ['deezer', 'Deezer']]
+        : [['all', 'Все'], ['audius', 'Полные'], ['deezer', 'Каталог']];
 
       return `
         <section class="${sectionCls()}">
           <div class="card stagger" style="--i:0">
             <div class="card-head-row">
-              <span class="label accent">Поиск песен по API</span>
+              <span class="label accent">${state.vkMusicConfigured ? 'Поиск песен · VK Music' : 'Поиск песен по API'}</span>
               <button type="button" class="link-btn" data-hub="toggle-url-form">${state.musicUrlFormOpen ? 'закрыть' : '+ по ссылке'}</button>
             </div>
             <div class="search-row">
@@ -776,7 +780,13 @@
             </div>
             <div class="chip-row">
               ${srcs.map(([k, lbl]) => `<button type="button" class="pill${state.musicSrc === k ? ' on' : ''}" data-hub="music-src" data-src="${k}">${lbl}</button>`).join('')}
+              ${state.vkMusicConfigured ? `<button type="button" class="pill" data-hub="music-vk-recs">✦ Рекомендации VK</button>` : ''}
             </div>
+            ${!state.vkMusicConfigured && state.role === 'kirill' ? `
+              <div class="ai-notice">
+                Для поиска полных треков из ВК добавь <code>VK_TOKEN</code> (или <code>VK_MUSIC_API_URL</code>) в <code>bot/.env</code> и перезапусти бота.
+              </div>
+            ` : ''}
 
             ${state.musicUrlFormOpen ? `
               <div class="stack-sm form-pad">
@@ -1750,10 +1760,26 @@
           if (!state.musicResults.length) state.musicToast = 'Ничего не нашлось — попробуй другой запрос';
           if (state.tab === 'music') render();
         });
+      } else if (act === 'music-vk-recs') {
+        if (!Api || !Api.getMusicRecs) return;
+        state.musicSearching = true;
+        state.musicToast = '';
+        haptic('light');
+        render();
+        Api.getMusicRecs('', state.musicQuery).then((res) => {
+          state.musicSearching = false;
+          state.musicResults = (res && res.ok && Array.isArray(res.items)) ? res.items : [];
+          if (!state.musicResults.length) state.musicToast = 'Рекомендации пока пусты';
+          if (state.tab === 'music') render();
+        });
       } else if (act === 'music-preview') {
         const item = state.musicResults[Number(btn.dataset.idx)];
         if (!item) return;
-        playAudioItem({ title: item.title, artist: item.artist, cover_url: item.cover_url, srcUrl: item.audio_url });
+        let srcUrl = item.audio_url;
+        if (srcUrl && srcUrl.startsWith('vk://') && Api && Api.vkPreviewUrl) {
+          srcUrl = Api.vkPreviewUrl(srcUrl.slice(5));
+        }
+        playAudioItem({ title: item.title, artist: item.artist, cover_url: item.cover_url, srcUrl });
       } else if (act === 'music-add-res') {
         const item = state.musicResults[Number(btn.dataset.idx)];
         if (!item) return;

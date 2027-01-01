@@ -68,10 +68,28 @@
     return `${apiBase}/api/music/download/${id}?${authQuery()}`;
   }
 
+  function vkPreviewUrl(vkId) {
+    if (!apiBase || !vkId) return '';
+    return `${apiBase}/api/music/vk-preview/${encodeURIComponent(vkId)}?${authQuery()}`;
+  }
+
   async function searchMusic(q, src) {
     if (!apiBase || !q) return { ok: false, items: [] };
     try {
       const resp = await fetch(`${apiBase}/api/music/search?${authQuery({ q, src: src || 'all' })}`, { headers: buildHeaders() });
+      return await resp.json();
+    } catch (e) {
+      return { ok: false, items: [] };
+    }
+  }
+
+  async function getMusicRecs(trackId, q) {
+    if (!apiBase) return { ok: false, items: [] };
+    try {
+      const extra = {};
+      if (trackId) extra.track_id = trackId;
+      if (q) extra.q = q;
+      const resp = await fetch(`${apiBase}/api/music/recommendations?${authQuery(extra)}`, { headers: buildHeaders() });
       return await resp.json();
     } catch (e) {
       return { ok: false, items: [] };
@@ -196,7 +214,9 @@
     avatarUrl,
     trackStreamUrl,
     trackDownloadUrl,
+    vkPreviewUrl,
     searchMusic,
+    getMusicRecs,
     translate,
     askAi,
     fetchState,

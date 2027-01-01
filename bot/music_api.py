@@ -1,7 +1,8 @@
 """
-Интеграции внешних API (музыка, переводчик FR ↔ RU, ИИ-ассистент).
+Интеграции внешних API (музыка: VK Music / vk-music-bot-api / Audius / Deezer / iTunes,
+переводчик FR ↔ RU, ИИ-ассистент).
 Все HTTP-запросы идут через curl.exe (Schannel на Windows) с резервным urllib,
-чтобы никогда не зависать на TLS/OpenSSL.
+а HLS-потоки VK (.m3u8) автоматически конвертируются в чистый MP3 через FFmpeg.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 
 CURL = shutil.which("curl.exe") or shutil.which("curl")
 AUDIUS_HOST = "https://discoveryprovider.audius.co"
+DEFAULT_VK_UA = "VKAndroidApp/5.52-4543"
 
 AI_SYSTEM_PROMPTS = {
     "french": (
@@ -36,16 +38,34 @@ AI_SYSTEM_PROMPTS = {
 }
 
 
-def _http_get_json(url: str, timeout: int = 8) -> dict:
+def find_ffmpeg() -> str | None:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    for p in Path.home().glob("AppData/Local/Microsoft/WinGet/Packages/*FFmpeg*/**/ffmpeg.exe"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def is_vk_configured(vk_cfg: dict | None) -> bool:
+    if not vk_cfg:
+        return False
+    return bool((vk_cfg.get("token") or "").strip() or (vk_cfg.get("api_url") or "").strip())
+
+
+def _http_get_json(url: str, timeout: int = 8, headers: dict[str, str] | None = None) -> dict:
+    hdrs = {"Accept": "application/json", **(headers or {})}
     if CURL:
-        proc = subprocess.run(
-            [CURL, "-sSL", "-m", str(timeout), "-H", "Accept: application/json", url],
-            capture_output=True, timeout=timeout + 4,
-        )
+        cmd = [CURL, "-sSL", "-m", str(timeout)]
+        for k, v in hdrs.items():
+            cmd.extend(["-H", f"{k}: {v}"])
+        cmd.append(url)
+        proc = subprocess.run(cmd, capture_output=True, timeout=timeout + 4)
         if proc.returncode != 0 or not proc.stdout:
             raise OSError(proc.stderr.decode("utf-8", "replace").strip() or f"curl {proc.returncode}")
         return json.loads(proc.stdout.decode("utf-8", "replace"))
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "LizaApp/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "LizaApp/1.0", **hdrs})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
@@ -66,6 +86,127 @@ def _http_post_json(url: str, payload: dict, headers: dict[str, str], timeout: i
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
+
+# ---------------- VK Music (встроенный VK API + адаптер TraftG/vk-music-bot-api) ----------------
+
+def _normalize_vk_api_items(items: list[dict], limit: int = 15) -> list[dict]:
+    out = []
+    for item in (items or [])[:limit]:
+        if not isinstance(item, dict):
+            continue
+        owner_id = item.get("owner_id")
+        aid = item.get("id")
+        if owner_id is not None and aid is not None:
+            vk_id = f"{owner_id}_{aid}"
+        else:
+            vk_id = str(aid or "")
+        if not vk_id:
+            continue
+        alb = item.get("album") or {}
+        thumb = alb.get("thumb") if isinstance(alb, dict) else {}
+        cover = ""
+        if isinstance(thumb, dict):
+            cover = str(thumb.get("photo_600") or thumb.get("photo_300") or thumb.get("photo_68") or "")
+        if not cover:
+            cover = str(item.get("cover_url") or "")
+        out.append({
+            "vk_id": vk_id,
+            "title": str(item.get("title") or "").strip(),
+            "artist": str(item.get("artist") or "").strip(),
+            "cover_url": cover,
+            # Сохраняем стабильный vk:// идентификатор — свежая ссылка берётся по audio.getById при скачивании/стриме
+            "audio_url": f"vk://{vk_id}",
+            "duration": int(item.get("duration") or 0),
+            "source": "vk",
+            "is_full": True,
+        })
+    return [x for x in out if x["title"]]
+
+
+def search_vk(query: str, vk_cfg: dict | None, limit: int = 15) -> list[dict]:
+    if not is_vk_configured(vk_cfg):
+        return []
+    api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
+    token = (vk_cfg.get("token") or "").strip()
+    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
+
+    # Вариант 2: внешний сервер TraftG/vk-music-bot-api
+    if api_url:
+        url = f"{api_url}/api/music/search?q={urllib.parse.quote(query)}"
+        data = _http_get_json(url, timeout=10)
+        return _normalize_vk_api_items(data.get("items") or [], limit=limit)
+
+    # Вариант 1: прямой VK Audio API (точно как в TraftG/vk-music-bot-api/app/services/vk.py)
+    qs = urllib.parse.urlencode({
+        "access_token": token,
+        "v": "5.131",
+        "q": query,
+        "count": limit,
+        "sort": 2,
+        "auto_complete": 1,
+    })
+    data = _http_get_json(f"https://api.vk.com/method/audio.search?{qs}", timeout=9, headers={"User-Agent": ua})
+    if "error" in data:
+        raise RuntimeError(f"VK API: {data['error'].get('error_msg', 'error')}")
+    items = (data.get("response") or {}).get("items") or []
+    return _normalize_vk_api_items(items, limit=limit)
+
+
+def get_vk_recommendations(vk_cfg: dict | None, track_id: str = "", query: str = "", limit: int = 12) -> list[dict]:
+    if not is_vk_configured(vk_cfg):
+        return []
+    api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
+    token = (vk_cfg.get("token") or "").strip()
+    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
+
+    if api_url:
+        params = {"limit": limit}
+        if track_id:
+            params["track_id"] = track_id
+        if query:
+            params["query"] = query
+        url = f"{api_url}/api/music/recommendations?{urllib.parse.urlencode(params)}"
+        data = _http_get_json(url, timeout=10)
+        return _normalize_vk_api_items(data.get("items") or [], limit=limit)
+
+    params = {"access_token": token, "v": "5.131", "count": limit}
+    if track_id and re.match(r"^-?\d+_\d+$", track_id):
+        params["target_audio"] = track_id
+    data = _http_get_json(
+        f"https://api.vk.com/method/audio.getRecommendations?{urllib.parse.urlencode(params)}",
+        timeout=9, headers={"User-Agent": ua},
+    )
+    if "error" in data:
+        # Если персональные рекомендации недоступны — ищем популярное, как в vk-music-bot-api
+        return search_vk(query or "Top 100", vk_cfg, limit=limit)
+    items = (data.get("response") or {}).get("items") or []
+    return _normalize_vk_api_items(items, limit=limit)
+
+
+def resolve_vk_audio_url(vk_id: str, vk_cfg: dict | None) -> str:
+    if not re.match(r"^-?\d+_\d+$", vk_id or ""):
+        raise ValueError("bad_vk_track_id")
+    if not is_vk_configured(vk_cfg):
+        raise RuntimeError("vk_not_configured")
+
+    api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
+    token = (vk_cfg.get("token") or "").strip()
+    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
+
+    if api_url:
+        return f"{api_url}/api/music/download/{vk_id}"
+
+    qs = urllib.parse.urlencode({"access_token": token, "v": "5.131", "audios": vk_id})
+    data = _http_get_json(f"https://api.vk.com/method/audio.getById?{qs}", timeout=9, headers={"User-Agent": ua})
+    if "error" in data:
+        raise RuntimeError(f"VK getById: {data['error'].get('error_msg', 'error')}")
+    items = data.get("response") or []
+    if not items or not items[0].get("url"):
+        raise RuntimeError("vk_track_unavailable")
+    return str(items[0]["url"])
+
+
+# ---------------- Другие каталоги (Audius / Deezer / iTunes) ----------------
 
 def search_deezer(query: str, limit: int = 6) -> list[dict]:
     url = f"https://api.deezer.com/search?q={urllib.parse.quote(query)}&limit={limit}"
@@ -132,17 +273,27 @@ def search_audius(query: str, limit: int = 5) -> list[dict]:
     return out
 
 
-def search_music(query: str, src: str = "all") -> list[dict]:
+def search_music(query: str, src: str = "all", vk_cfg: dict | None = None) -> list[dict]:
     q = (query or "").strip()
     if not q:
         return []
     results: list[dict] = []
-    if src in ("all", "audius"):
+
+    if src == "vk":
+        return search_vk(q, vk_cfg, limit=15)
+
+    if src == "all" and is_vk_configured(vk_cfg):
+        try:
+            results.extend(search_vk(q, vk_cfg, limit=10))
+        except Exception:
+            pass
+
+    if src in ("all", "audius") and (src == "audius" or len(results) < 8):
         try:
             results.extend(search_audius(q, limit=4 if src == "all" else 8))
         except Exception:
             pass
-    if src in ("all", "deezer"):
+    if src in ("all", "deezer") and (src == "deezer" or len(results) < 10):
         try:
             dz = search_deezer(q, limit=6 if src == "all" else 10)
             results.extend(dz)
@@ -159,7 +310,6 @@ def search_music(query: str, src: str = "all") -> list[dict]:
         except Exception:
             pass
 
-    # Убираем очевидные дубли по (artist, title)
     seen = set()
     unique = []
     for r in results:
@@ -168,29 +318,69 @@ def search_music(query: str, src: str = "all") -> list[dict]:
             continue
         seen.add(key)
         unique.append(r)
-    return unique[:12]
+    return unique[:15]
 
 
-def download_audio_to_file(url: str, dest: Path) -> Path:
-    if not url or not url.startswith(("http://", "https://")):
+# ---------------- Скачивание MP3 (включая конвертацию VK HLS .m3u8 -> MP3 через FFmpeg) ----------------
+
+def _convert_hls_to_mp3(m3u8_url: str, dest: Path, ua: str = DEFAULT_VK_UA) -> Path:
+    ff = find_ffmpeg()
+    if not ff:
+        raise RuntimeError("ffmpeg_not_found")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".tmp.mp3")
+    cmd = [
+        ff, "-y", "-loglevel", "error",
+        "-user_agent", ua,
+        "-i", m3u8_url,
+        "-vn", "-c:a", "libmp3lame", "-q:a", "2",
+        str(tmp),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, timeout=90)
+    if proc.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 4096:
+        tmp.unlink(missing_ok=True)
+        raise OSError(proc.stderr.decode("utf-8", "replace").strip() or "ffmpeg_hls_failed")
+    tmp.replace(dest)
+    return dest
+
+
+def download_audio_to_file(url: str, dest: Path, vk_cfg: dict | None = None) -> Path:
+    real_url = (url or "").strip()
+    ua = ((vk_cfg or {}).get("user_agent") or "").strip() or DEFAULT_VK_UA
+
+    if real_url.startswith("vk://"):
+        vk_id = real_url[5:]
+        real_url = resolve_vk_audio_url(vk_id, vk_cfg)
+
+    if not real_url.startswith(("http://", "https://")):
         raise ValueError("bad_audio_url")
+
+    # VK часто отдаёт HLS-плейлист index.m3u8 — конвертируем в полноценный MP3 через FFmpeg
+    if ".m3u8" in real_url.lower():
+        return _convert_hls_to_mp3(real_url, dest.with_suffix(".mp3"), ua=ua)
+
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".tmp")
     if CURL:
         proc = subprocess.run(
-            [CURL, "-sSL", "-m", "40", "--max-filesize", "36700160", "-o", str(tmp), url],
-            capture_output=True, timeout=45,
+            [CURL, "-sSL", "-m", "45", "-A", ua, "--max-filesize", "36700160", "-o", str(tmp), real_url],
+            capture_output=True, timeout=50,
         )
         if proc.returncode != 0 or not tmp.is_file():
             tmp.unlink(missing_ok=True)
             raise OSError(proc.stderr.decode("utf-8", "replace").strip() or "download_failed")
     else:
-        req = urllib.request.Request(url, headers={"User-Agent": "LizaApp/1.0"})
+        req = urllib.request.Request(real_url, headers={"User-Agent": ua})
         with urllib.request.urlopen(req, timeout=35) as r:
             tmp.write_bytes(r.read(36700160))
 
-    head = tmp.read_bytes()[:64].lstrip().lower()
-    if tmp.stat().st_size < 2048 or head.startswith((b"<html", b"<!doc", b"{\"err")):
+    head = tmp.read_bytes()[:64].lstrip()
+    # Если сервер отдал HLS-текст без расширения .m3u8 в URL (например, после редиректа vk-music-bot-api)
+    if head.startswith(b"#EXTM3U"):
+        tmp.unlink(missing_ok=True)
+        return _convert_hls_to_mp3(real_url, dest.with_suffix(".mp3"), ua=ua)
+
+    if tmp.stat().st_size < 2048 or head.lower().startswith((b"<html", b"<!doc", b"{\"err")):
         tmp.unlink(missing_ok=True)
         raise ValueError("not_audio")
     tmp.replace(dest)

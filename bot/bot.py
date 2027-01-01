@@ -58,6 +58,9 @@ class Config:
     ai_api_url: str = "https://openrouter.ai/api/v1/chat/completions"
     ai_api_key: str = ""
     ai_model: str = "google/gemini-2.5-flash"
+    vk_token: str = ""
+    vk_user_agent: str = "VKAndroidApp/5.52-4543"
+    vk_music_api_url: str = ""
 
     @classmethod
     def from_env(cls, env: dict) -> "Config":
@@ -91,6 +94,9 @@ class Config:
             ai_api_url=env.get("AI_API_URL", "").strip() or cls.ai_api_url,
             ai_api_key=env.get("AI_API_KEY", "").strip(),
             ai_model=env.get("AI_MODEL", "").strip() or cls.ai_model,
+            vk_token=env.get("VK_TOKEN", "").strip(),
+            vk_user_agent=env.get("VK_USER_AGENT", "").strip() or cls.vk_user_agent,
+            vk_music_api_url=env.get("VK_MUSIC_API_URL", "").strip().rstrip("/"),
         )
 
     def is_admin(self, user_id: int | None) -> bool:
@@ -765,10 +771,11 @@ def main() -> None:
     setup(bot)
 
     ai_cfg = {"api_url": cfg.ai_api_url, "api_key": cfg.ai_api_key, "model": cfg.ai_model}
+    vk_cfg = {"token": cfg.vk_token, "user_agent": cfg.vk_user_agent, "api_url": cfg.vk_music_api_url}
     start_api_server(
         cfg.api_port, db, cfg.api_key, cfg.token, cfg.admin_id, bot.notify,
         allowed_ids=cfg.allowed_ids, allowed_usernames=cfg.allowed_usernames,
-        ai_cfg=ai_cfg, on_send_audio=api.send_audio,
+        ai_cfg=ai_cfg, on_send_audio=api.send_audio, vk_cfg=vk_cfg,
     )
     print(f"🗄️  БД SQLite: {db.path} · API: http://127.0.0.1:{cfg.api_port}")
 
