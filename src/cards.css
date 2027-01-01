@@ -190,6 +190,12 @@ body.cards-open #scene {
 .theme-rose { --accent: #ff7ba5; --accent2: #ffd0dc; border-color: rgba(255, 123, 165, 0.28); }
 .theme-rose .card-glow { background: radial-gradient(circle, rgba(255, 65, 125, 0.45), transparent 68%); }
 
+.theme-paris { --accent: #f3c892; --accent2: #ffe5cc; border-color: rgba(243, 200, 146, 0.32); }
+.theme-paris .card-glow { background: radial-gradient(circle, rgba(245, 165, 130, 0.42), rgba(190, 95, 140, 0.2) 55%, transparent 72%); }
+
+.theme-genshin { --accent: #f6d57a; --accent2: #fff4cc; border-color: rgba(246, 213, 122, 0.34); background: linear-gradient(160deg, rgba(16, 22, 46, 0.92), rgba(8, 10, 24, 0.96)); }
+.theme-genshin .card-glow { background: radial-gradient(circle, rgba(255, 200, 75, 0.46), rgba(95, 140, 255, 0.24) 55%, transparent 74%); }
+
 .theme-sapphire { --accent: #82caff; --accent2: #d6eeff; border-color: rgba(130, 202, 255, 0.26); }
 .theme-sapphire .card-glow { background: radial-gradient(circle, rgba(70, 150, 255, 0.42), transparent 68%); }
 
@@ -264,6 +270,164 @@ body.cards-open #scene {
   font: 700 15px Nunito, system-ui, sans-serif;
   color: var(--accent2);
 }
+
+/* Живая записка от Кирилла из Админки */
+.admin-banner {
+  margin: 8px 0 6px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 210, 145, 0.36);
+  background: linear-gradient(135deg, rgba(255, 195, 110, 0.14), rgba(255, 105, 150, 0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ab-label {
+  font: 600 10.5px "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  color: #ffd89b;
+}
+.ab-text {
+  font: 700 14px/1.4 Nunito, system-ui, sans-serif;
+  color: #fff6ea;
+}
+
+/* --- 2. Французский --- */
+.paris-emblem {
+  position: absolute;
+  top: -2px; right: 2px;
+  font-size: 28px;
+  filter: drop-shadow(0 0 14px rgba(255, 195, 125, 0.45));
+}
+.french-box {
+  flex: 1;
+  min-height: 205px;
+  padding: 20px 16px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(243, 200, 146, 0.24);
+  background: linear-gradient(155deg, rgba(243, 200, 146, 0.1), rgba(255, 140, 165, 0.05));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+}
+.french-num {
+  font: 600 11px "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  color: rgba(243, 200, 146, 0.72);
+}
+.french-phrase {
+  font: 800 20px/1.32 Georgia, "Times New Roman", serif;
+  font-style: italic;
+  color: #fff4e4;
+  text-shadow: 0 0 18px rgba(255, 205, 150, 0.25);
+  animation: fadeSlide 0.35s ease;
+}
+.french-pron {
+  font: 500 12px "JetBrains Mono", ui-monospace, monospace;
+  color: rgba(243, 200, 146, 0.78);
+}
+.french-ru {
+  font: 600 14.5px/1.45 Nunito, system-ui, sans-serif;
+  color: rgba(255, 240, 245, 0.88);
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.french-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.french-fav.on {
+  border-color: rgba(255, 120, 155, 0.55);
+  background: linear-gradient(135deg, rgba(255, 85, 130, 0.28), rgba(255, 185, 135, 0.14));
+  color: #ffdce6;
+}
+
+/* --- 3. Геншин Молитва 5★ --- */
+.g-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.g-head .card-tag { margin-bottom: 0; }
+.g-primo {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(246, 213, 122, 0.14);
+  border: 1px solid rgba(246, 213, 122, 0.34);
+  color: #ffe494;
+  font: 700 11.5px "JetBrains Mono", ui-monospace, monospace;
+  text-shadow: 0 0 10px rgba(255, 215, 110, 0.6);
+}
+.g-banner, .g-drop {
+  flex: 1;
+  min-height: 205px;
+  padding: 18px 16px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(246, 213, 122, 0.28);
+  background: radial-gradient(circle at 50% 25%, rgba(255, 210, 95, 0.16), rgba(35, 55, 115, 0.22) 65%, rgba(12, 16, 36, 0.6));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 7px;
+}
+.g-drop.flash { animation: wishGold 0.65s cubic-bezier(0.18, 0.9, 0.25, 1); }
+@keyframes wishGold {
+  0% { transform: scale(0.92); filter: brightness(2.4); box-shadow: 0 0 46px rgba(255, 215, 95, 0.9); }
+  100% { transform: none; filter: none; box-shadow: none; }
+}
+.g-meteor {
+  font-size: 38px;
+  color: #ffe58f;
+  text-shadow: 0 0 24px rgba(255, 200, 65, 0.95), 0 0 48px rgba(255, 165, 35, 0.55);
+  animation: flicker 2.2s ease-in-out infinite;
+}
+.g-banner-stars, .g-stars {
+  color: #ffd561;
+  font-size: 15px;
+  letter-spacing: 3px;
+  text-shadow: 0 0 12px rgba(255, 200, 60, 0.85);
+}
+.g-banner-txt {
+  font: 600 13.5px/1.45 Nunito, system-ui, sans-serif;
+  color: rgba(235, 242, 255, 0.82);
+}
+.g-ico { font-size: 30px; line-height: 1; }
+.g-elem {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 215, 100, 0.14);
+  color: #ffe294;
+  font: 600 10.5px "JetBrains Mono", ui-monospace, monospace;
+}
+.g-name {
+  font: 800 16.5px/1.28 Nunito, system-ui, sans-serif;
+  color: #fff6dc;
+}
+.g-lore {
+  font: 500 12.5px/1.45 Nunito, system-ui, sans-serif;
+  color: rgba(225, 234, 255, 0.8);
+}
+.g-pull-btn {
+  border-color: rgba(246, 213, 122, 0.45);
+  background: linear-gradient(135deg, rgba(255, 200, 80, 0.25), rgba(255, 155, 55, 0.14));
+  color: #fff7df;
+}
+.g-foot {
+  margin-top: 10px;
+  text-align: center;
+  font: 500 11.5px "JetBrains Mono", ui-monospace, monospace;
+  color: rgba(225, 235, 255, 0.56);
+}
+.g-foot b { color: #ffd970; }
 
 /* --- 2. Причины --- */
 .reason-box {
@@ -352,6 +516,13 @@ body.cards-open #scene {
   white-space: nowrap;
 }
 .coupon.used .coupon-stamp { background: rgba(94, 240, 194, 0.18); color: #7ef7d0; }
+.coupon.done {
+  border-style: solid;
+  border-color: rgba(255, 215, 115, 0.48);
+  background: linear-gradient(135deg, rgba(255, 205, 95, 0.16), rgba(255, 255, 255, 0.03));
+  opacity: 0.82;
+}
+.coupon.done .coupon-stamp { background: rgba(255, 215, 115, 0.22); color: #ffe49c; }
 
 /* --- 4. Поддержка --- */
 .comfort-quote {
@@ -466,6 +637,35 @@ body.cards-open #scene {
   font: 500 12px "JetBrains Mono", ui-monospace, monospace;
   text-decoration: underline;
   cursor: pointer;
+}
+.wish-input.shake { animation: shake 0.35s ease; border-color: rgba(255, 100, 130, 0.8); }
+@keyframes shake {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+.wish-hist {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.wish-item {
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font: 600 12.5px/1.35 Nunito, system-ui, sans-serif;
+  color: rgba(255, 245, 232, 0.9);
+}
+.wish-item.done { border-color: rgba(94, 240, 194, 0.34); }
+.wish-reply {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  color: #ffd79e;
+  font: 600 12px/1.35 Nunito, system-ui, sans-serif;
 }
 
 /* --- 7. Пульс тепла --- */

@@ -987,9 +987,21 @@
     haptic('light');
   }
 
+  const api = window.LoveApi || null;
   const deck = deckEl && window.LoveCards && CFG.cards && CFG.cards.length
-    ? new window.LoveCards.Deck(deckEl, CFG.cards, { onSpark: burstAt, onHaptic: haptic })
+    ? new window.LoveCards.Deck(deckEl, CFG.cards, {
+        onSpark: burstAt,
+        onHaptic: haptic,
+        onEvent: (type, payload, opts) => (api ? api.sendEvent(type, payload, opts) : Promise.resolve(null)),
+      })
     : null;
+
+  if (api && !paused) {
+    api.fetchState().then((st) => {
+      if (st && deck) deck.applyServerState(st);
+    });
+    api.sendEvent('visit', { source: tg && tg.initData ? 'telegram' : 'web' });
+  }
 
   canvas.addEventListener('pointerdown', (e) => onTap(e.clientX, e.clientY));
   if (openCardsEl && deck) openCardsEl.addEventListener('click', () => deck.open());
