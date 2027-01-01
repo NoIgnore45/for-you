@@ -36,6 +36,13 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(card["text"], "для тебя 🤍")
         self.assertEqual(card["reply_markup"]["inline_keyboard"][0][0]["url"], "https://t.me/b/liza")
 
+    def test_apply_main_app_link(self):
+        cfg = make_cfg(app_link="https://x.netlify.app")
+        self.assertFalse(bot.apply_main_app_link(cfg, {"username": "b", "has_main_web_app": False}))
+        self.assertEqual(cfg.app_link, "https://x.netlify.app")
+        self.assertTrue(bot.apply_main_app_link(cfg, {"username": "b", "has_main_web_app": True}))
+        self.assertEqual(cfg.app_link, "https://t.me/b?startapp=liza")
+
     def test_allowed(self):
         self.assertTrue(make_cfg().is_allowed(5))
         cfg = make_cfg(allowed_ids={1})

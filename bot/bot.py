@@ -117,27 +117,35 @@ class TelegramAPI:
     def __init__(self, token: str):
         self.base = f"https://api.telegram.org/bot{token}/"
 
-    def call(self, method: str, timeout: float = 70, retries: int = 4, **params):
+    def call(self, method: str, *, _timeout: float = 12, _retries: int = 4, **params):
         req = urllib.request.Request(
             self.base + method,
             data=json.dumps(params).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
-        for attempt in range(retries):
+        for attempt in range(_retries):
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                with urllib.request.urlopen(req, timeout=_timeout) as resp:
                     data = json.load(resp)
                 break
             except urllib.error.HTTPError as e:
                 data = json.loads(e.read().decode("utf-8") or "{}")
                 break
             except OSError:  # обрыв соединения / таймаут — пробуем ещё
-                if attempt == retries - 1:
+                if attempt == _retries - 1:
                     raise
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(1.0 * (attempt + 1))
         if not data.get("ok"):
             raise RuntimeError(f"{method}: {data.get('description', 'unknown error')}")
         return data["result"]
+
+
+def apply_main_app_link(cfg: Config, me: dict) -> bool:
+    """Если в @BotFather включён Main Mini App и APP_LINK не задан вручную, переключаемся на t.me-ссылку."""
+    if cfg.app_link == cfg.app_url and me.get("has_main_web_app") and me.get("username"):
+        cfg.app_link = f"https://t.me/{me['username']}?startapp=liza"
+        return True
+    return False
 
 
 # -------------------------------------------------------------- handlers ----
@@ -146,7 +154,7 @@ def handle_update(api: TelegramAPI, cfg: Config, me: dict, upd: dict) -> None:
     if "inline_query" in upd:
         iq = upd["inline_query"]
         results = build_inline_results(iq.get("query", ""), cfg) if cfg.is_allowed(iq["from"]["id"]) else []
-        api.call("answerInlineQuery", inline_query_id=iq["id"], results=results, cache_time=0, is_personal=True)
+        api.call("answerInlineQuery", _timeout=10, _retries=2, inline_query_id=iq["id"], results=results, cache_time=0, is_personal=True)
         return
 
     msg = upd.get("message")
@@ -160,6 +168,8 @@ def handle_update(api: TelegramAPI, cfg: Config, me: dict, upd: dict) -> None:
 def setup(api: TelegramAPI, cfg: Config) -> dict:
     me = api.call("getMe")
     print(f"🤖 Бот @{me['username']} запущен.")
+    if apply_main_app_link(cfg, me):
+        print(f"✨ Нативный Mini App: {cfg.app_link}")
     if not me.get("supports_inline_queries"):
         print("⚠️  Inline-режим выключен! В @BotFather: /setinline → выбери бота → введи подсказку.")
     api.call("deleteWebhook")
@@ -171,7 +181,7 @@ def setup(api: TelegramAPI, cfg: Config) -> dict:
             api.call(method, **params)
         except Exception as e:  # не критично
             print(f"⚠️  {method}: {e}")
-    print(f"💌 В чате с Лизой напиши: @{me['username']}   (Ctrl+C — остановить)")
+    print(f"💌 Готово! Открой @{me['username']} или напиши @{me['username']} в чате с Лизой (Ctrl+C — стоп)")
     return me
 
 
@@ -180,17 +190,27 @@ def main() -> None:
     api = TelegramAPI(cfg.token)
     me = setup(api, cfg)
     offset = None
+    last_check = time.monotonic()
     while True:
         try:
-            params = {"timeout": 50, "allowed_updates": ["message", "inline_query"]}
+            params = {"timeout": 25, "allowed_updates": ["message", "inline_query"]}
             if offset is not None:
                 params["offset"] = offset
-            for upd in api.call("getUpdates", **params):
+            for upd in api.call("getUpdates", _timeout=35, _retries=1, **params):
                 offset = upd["update_id"] + 1
                 try:
                     handle_update(api, cfg, me, upd)
                 except Exception as e:  # одна ошибка не должна ронять бота
                     print(f"⚠️  {e}")
+            # Если пользователь включил Main Mini App в @BotFather на лету — подхватываем без перезапуска
+            if cfg.app_link == cfg.app_url and time.monotonic() - last_check > 30:
+                last_check = time.monotonic()
+                try:
+                    me.update(api.call("getMe", _timeout=8, _retries=1))
+                    if apply_main_app_link(cfg, me):
+                        print(f"✨ Обнаружен Main Mini App — кнопка обновлена: {cfg.app_link}")
+                except Exception:
+                    pass
         except KeyboardInterrupt:
             print("\n👋 Бот остановлен.")
             return
