@@ -416,16 +416,43 @@ body.mode-recap .hub {
 .daily-fr-main { font: 800 19px/1.3 Georgia, serif; font-style: italic; color: #fff4e4; margin: 6px 0 4px; }
 .daily-fr-pron { font: 500 11.5px "JetBrains Mono", ui-monospace, monospace; color: rgba(243, 200, 146, 0.8); margin-bottom: 6px; }
 .daily-fr-ru { font: 600 13.5px Nunito, system-ui, sans-serif; color: rgba(255, 240, 245, 0.86); }
+.cozy-fr-act { margin-top: 13px; }
+.cozy-quote {
+  padding: 16px 14px;
+  margin: 6px 0 12px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(201, 158, 255, 0.11), rgba(255, 125, 175, 0.06));
+  border: 1px solid rgba(201, 158, 255, 0.22);
+  font: 700 15.5px/1.48 Nunito, system-ui, sans-serif;
+  color: #faf2ff;
+  text-align: center;
+}
+.cozy-genshin {
+  border-color: rgba(246, 213, 122, 0.3);
+  background: linear-gradient(160deg, rgba(18, 24, 50, 0.88), rgba(10, 12, 26, 0.94));
+}
+.cozy-g-drop {
+  margin: 8px 0 12px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(246, 213, 122, 0.3);
+  background: radial-gradient(circle at 50% 20%, rgba(255, 210, 95, 0.16), rgba(14, 18, 38, 0.6));
+  text-align: center;
+}
+.cozy-g-drop.flash { animation: wishGold 0.6s ease; }
+.cozy-g-name { font: 800 15.5px/1.3 Nunito, system-ui, sans-serif; color: #fff6dc; margin: 5px 0 4px; }
+.cozy-g-lore { font: 500 12.5px/1.42 Nunito, system-ui, sans-serif; color: rgba(225, 234, 255, 0.8); }
+.pulse-stage.compact { min-height: 148px; }
 
-/* ---------- Нижняя стеклянная панель навигации ---------- */
+/* ---------- Нижняя стеклянная панель навигации (4 вкладки) ---------- */
 .hub-nav {
   position: fixed;
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(94vw, 440px);
+  width: min(92vw, 420px);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 6px;
   border-radius: 22px;
   background: rgba(16, 17, 26, 0.86);

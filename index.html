@@ -8,20 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/style.css?v=6">
-  <link rel="stylesheet" href="src/cards.css?v=6">
-  <link rel="stylesheet" href="src/hub.css?v=6">
+  <link rel="stylesheet" href="src/style.css?v=7">
+  <link rel="stylesheet" href="src/cards.css?v=7">
+  <link rel="stylesheet" href="src/hub.css?v=7">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>
 <body class="mode-hub">
   <canvas id="scene"></canvas>
 
-  <!-- Центр отношений «Наш мир» -->
+  <!-- Повседневный центр отношений «Наш мир» -->
   <div id="hub" class="hub">
     <header class="hub-header">
       <div class="hub-brand">
         <span class="hub-logo">НАШ МИР ❤️</span>
-        <span id="hub-status" class="hub-status">○ наш мир</span>
       </div>
       <button id="hub-recap-pill" class="hub-recap-pill" type="button">🎄 Итоги 2026</button>
     </header>
@@ -29,15 +28,14 @@
     <main id="hub-content" class="hub-content"></main>
 
     <nav id="hub-nav" class="hub-nav" aria-label="Разделы">
-      <button type="button" class="nav-tab active" data-tab="home"><span class="nt-ico">🏠</span><span class="nt-lbl">Главная</span></button>
-      <button type="button" class="nav-tab" data-tab="cards"><span class="nt-ico">💌</span><span class="nt-lbl">Карточки</span></button>
-      <button type="button" class="nav-tab" data-tab="wishes"><span class="nt-ico">🌠</span><span class="nt-lbl">Хочу</span></button>
-      <button type="button" class="nav-tab" data-tab="story"><span class="nt-ico">📖</span><span class="nt-lbl">2026</span></button>
-      <button type="button" class="nav-tab" data-tab="love"><span class="nt-ico">❤️</span><span class="nt-lbl">Мы</span></button>
+      <button type="button" class="nav-tab active" data-tab="home"><span class="nt-ico">🏠</span><span class="nt-lbl">Сегодня</span></button>
+      <button type="button" class="nav-tab" data-tab="plans"><span class="nt-ico">🌠</span><span class="nt-lbl">Планы</span></button>
+      <button type="button" class="nav-tab" data-tab="moments"><span class="nt-ico">📖</span><span class="nt-lbl">Моменты</span></button>
+      <button type="button" class="nav-tab" data-tab="cozy"><span class="nt-ico">✨</span><span class="nt-lbl">Уют</span></button>
     </nav>
   </div>
 
-  <!-- Кинематографический режим «🎄 Итоги 2026» -->
+  <!-- «🎄 Итоги 2026» со всей новогодней сказкой и всеми 9 карточками -->
   <div id="recap-layer" class="recap-layer" aria-hidden="true">
     <button id="exit-recap" class="exit-recap" type="button">✕ В наш мир</button>
     <div id="title" class="title"></div>
@@ -50,17 +48,32 @@
     </div>
     <div id="message" class="message"></div>
     <div id="actions" class="actions">
-      <button id="enter-world" class="open-cards" type="button">✨ Войти в наш мир</button>
+      <button id="open-cards" class="open-cards" type="button">💌 открытки 2026</button>
       <button id="replay" class="replay-pill" type="button">↻ ещё раз</button>
+    </div>
+
+    <div id="deck" class="deck-overlay" aria-hidden="true">
+      <div class="deck-top">
+        <span class="deck-counter">1 / 9</span>
+        <button type="button" class="deck-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="deck-viewport">
+        <div class="deck-track"></div>
+      </div>
+      <div class="deck-nav">
+        <button type="button" class="deck-arrow deck-prev" aria-label="Предыдущая">‹</button>
+        <div class="deck-dots"></div>
+        <button type="button" class="deck-arrow deck-next" aria-label="Следующая">›</button>
+      </div>
     </div>
   </div>
 
-  <script src="src/config.js?v=6" defer></script>
-  <script src="src/shapes.js?v=6" defer></script>
-  <script src="src/code-panel.js?v=6" defer></script>
-  <script src="src/api.js?v=6" defer></script>
-  <script src="src/cards.js?v=6" defer></script>
-  <script src="src/hub.js?v=6" defer></script>
-  <script src="src/main.js?v=6" defer></script>
+  <script src="src/config.js?v=7" defer></script>
+  <script src="src/shapes.js?v=7" defer></script>
+  <script src="src/code-panel.js?v=7" defer></script>
+  <script src="src/api.js?v=7" defer></script>
+  <script src="src/cards.js?v=7" defer></script>
+  <script src="src/hub.js?v=7" defer></script>
+  <script src="src/main.js?v=7" defer></script>
 </body>
 </html>

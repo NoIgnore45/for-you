@@ -192,7 +192,7 @@
               wishes.map((w) => (
                 `<div class="wish-item${w.status === 'done' ? ' done' : ''}">` +
                   `<div class="wish-item-row"><span>${w.status === 'done' ? '✅' : '✨'} ${esc(w.text)}</span></div>` +
-                  (w.admin_reply ? `<div class="wish-reply">💌 ответ: ${esc(w.admin_reply)}</div>` : '') +
+                  (w.admin_reply ? `<div class="wish-reply">💌 ${esc(w.admin_reply)}</div>` : '') +
                 `</div>`
               )).join('') +
             `</div>`

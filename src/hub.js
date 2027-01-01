@@ -1,7 +1,7 @@
 /**
- * Центр отношений «Наш мир» (5 вкладок: Главная · Карточки · Хочу · 2026 · Мы).
- * Связывает всё в одном мини-аппе: настроение, живую записку, «Итоги 2026»,
- * французский, баннер Геншина 5★, желания с ответами, купоны, копилку свиданий и историю моментов.
+ * Повседневный центр отношений «Наш мир» (4 вкладки: Сегодня · Планы · Моменты · Уют).
+ * Только то, что приятно и полезно открывать каждый день;
+ * праздничные «🎄 Итоги 2026» со всеми 9 открытками открываются отдельной главой.
  */
 (function (root, factory) {
   const api = factory();
@@ -17,7 +17,8 @@
   const ST_HUGS = 'liza_hugs_v1';
   const ST_FRENCH = 'liza_french_v1';
   const ST_GENSHIN = 'liza_genshin_v1';
-  const ST_PROMISES = 'liza_promises_v1';
+
+  let activeApplier = null;
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -42,7 +43,6 @@
     } catch (e) { /* noop */ }
   }
 
-  /** Приветствие с французским акцентом по времени суток */
   function getGreeting(hour, name) {
     const n = name || 'Лиза';
     if (hour >= 5 && hour < 12) return `Bonjour, ${n} ☀️`;
@@ -51,7 +51,6 @@
     return `Bonne nuit, ${n} 💫`;
   }
 
-  /** Склонение русских слов для счётчика «мы вместе» */
   function plural(n, one, few, many) {
     const m10 = n % 10, m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return one;
@@ -59,7 +58,6 @@
     return many;
   }
 
-  /** Форматирует счётчик «мы вместе» от даты YYYY-MM-DD */
   function formatTogether(dateStr, nowDate) {
     if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -77,7 +75,6 @@
     };
   }
 
-  /** Детерминированная «фраза дня» на французском */
   function getDailyFrench(items, nowDate) {
     if (!items || !items.length) return null;
     const d = nowDate || new Date();
@@ -94,20 +91,23 @@
     const rootEl = document.getElementById('hub');
     const contentEl = document.getElementById('hub-content');
     const navEl = document.getElementById('hub-nav');
-    const statusEl = document.getElementById('hub-status');
     const recapPill = document.getElementById('hub-recap-pill');
     if (!rootEl || !contentEl || !navEl) return;
 
+    const frCard = (CFG.cards || []).find((c) => c.type === 'french') || { items: [] };
+    const gCard = (CFG.cards || []).find((c) => c.type === 'genshin') || { items: [] };
+    const comfortCard = (CFG.cards || []).find((c) => c.type === 'comfort') || { items: [] };
+
     const params = new URLSearchParams(location.search);
-    const initTab = params.get('tab') || (params.has('card') || params.get('cards') === '1' ? 'cards' : 'home');
+    const initTab = params.get('tab') || 'home';
     const initSub = params.get('sub') || 'wishes';
-    const initCard = parseInt(params.get('card'), 10) || 0;
+
+    const dailyItem = getDailyFrench(frCard.items);
+    const initFrIdx = dailyItem ? Math.max(0, frCard.items.indexOf(dailyItem)) : 0;
 
     const state = {
-      online: false,
-      tab: ['home', 'cards', 'wishes', 'story', 'love'].includes(initTab) ? initTab : 'home',
-      wishSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
-      cardIdx: Math.max(0, Math.min((CFG.cards || []).length - 1, initCard)),
+      tab: ['home', 'plans', 'moments', 'cozy'].includes(initTab) ? initTab : 'home',
+      planSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
       adminNote: '',
       startDate: CFG.startDate || '',
       lastMood: null,
@@ -127,14 +127,12 @@
       memDraftTitle: '',
       memDraftText: '',
       hugs: Number(readStore(ST_HUGS, 0)) || 0,
-      frenchIdx: 0,
+      frenchIdx: initFrIdx,
       frenchFavs: readStore(ST_FRENCH, []),
       genshinPulled: readStore(ST_GENSHIN, []),
       genshinLast: null,
       genshinFlash: false,
-      reasonIdx: 0,
       comfortIdx: 0,
-      promises: readStore(ST_PROMISES, {}),
     };
 
     function spark(ev, kind, power) {
@@ -154,7 +152,6 @@
 
     function applyServerState(st) {
       if (!st) return;
-      state.online = true;
       if (typeof st.admin_note === 'string') state.adminNote = st.admin_note;
       if (typeof st.start_date === 'string' && st.start_date) state.startDate = st.start_date;
       if (st.last_mood) state.lastMood = st.last_mood;
@@ -163,12 +160,12 @@
       if (Array.isArray(st.dates) && st.dates.length) { state.dates = st.dates; writeStore(ST_DATES, st.dates); }
       if (Array.isArray(st.memories) && st.memories.length) { state.memories = st.memories; writeStore(ST_MEMORIES, st.memories); }
       if (typeof st.hugs === 'number' && st.hugs >= state.hugs) { state.hugs = st.hugs; writeStore(ST_HUGS, st.hugs); }
-      if (st.promises && typeof st.promises === 'object') { state.promises = st.promises; writeStore(ST_PROMISES, st.promises); }
       if (Array.isArray(st.french_favs)) { state.frenchFavs = st.french_favs; writeStore(ST_FRENCH, st.french_favs); }
       if (Array.isArray(st.genshin_pulled)) { state.genshinPulled = st.genshin_pulled; writeStore(ST_GENSHIN, st.genshin_pulled); }
-      updateStatusBadge();
+      if (Scene && Scene.applyDeckState) Scene.applyDeckState(st);
       render();
     }
+    activeApplier = applyServerState;
 
     function sendEvent(type, payload, opts) {
       if (!Api) return Promise.resolve(null);
@@ -178,13 +175,7 @@
       });
     }
 
-    function updateStatusBadge() {
-      if (!statusEl) return;
-      statusEl.classList.toggle('online', state.online);
-      statusEl.textContent = state.online ? '● связь' : '○ наш мир';
-    }
-
-    /* ---------------- Рендер 5 вкладок ---------------- */
+    /* ---------------- 4 повседневные вкладки ---------------- */
 
     function renderHome() {
       const greeting = getGreeting(new Date().getHours(), CFG.herName);
@@ -205,23 +196,13 @@
           </div>
 
           <div class="glass-card note-card">
-            <div class="gc-eyebrow">${state.adminNote ? '💌 ЗАПИСКА ДЛЯ ТЕБЯ ПРЯМО СЕЙЧАС' : '💌 ОТ МЕНЯ'}</div>
+            <div class="gc-eyebrow">💌 ДЛЯ ТЕБЯ СЕГОДНЯ</div>
             <p class="note-text">${esc(noteText)}</p>
           </div>
 
-          <div class="glass-card recap-hero">
-            <div class="recap-hero-glow" aria-hidden="true"></div>
-            <div class="recap-hero-body">
-              <div class="gc-eyebrow gold">🎄 ИТОГИ 2026 ГОДА</div>
-              <h2 class="recap-hero-title">Новогодняя сказка для Лизы</h2>
-              <p class="recap-hero-sub">Сердце из слов, наша ёлка, золотая спираль и главные слова уходящего года</p>
-              <button type="button" class="btn-primary" data-hub="open-recap">▶ Смотреть «Итоги 2026»</button>
-            </div>
-          </div>
-
           <div class="glass-card mood-card">
-            <div class="gc-eyebrow rose">🎭 КАК ТЫ СЕЙЧАС, ЛИЗА?</div>
-            <p class="gc-sub">Выбери настроение — я сразу узнаю и буду рядом</p>
+            <div class="gc-eyebrow rose">🎭 КАК ТЫ СЕЙЧАС?</div>
+            <p class="gc-sub">Выбери своё настроение на сегодня</p>
             <div class="mood-grid">
               ${moods.map((m) => `
                 <button type="button" class="mood-chip${curMoodId === m.id ? ' active' : ''}" data-hub="pick-mood" data-id="${esc(m.id)}">
@@ -231,72 +212,36 @@
               `).join('')}
             </div>
             <input type="text" class="hub-input compact" data-bind="moodNoteDraft" maxlength="120"
-              placeholder="если хочешь, добавь пару слов перед нажатием…" value="${esc(state.moodNoteDraft)}">
+              placeholder="пара слов о том, как проходит день…" value="${esc(state.moodNoteDraft)}">
             ${state.moodReply ? `<div class="mood-reply">${esc(state.moodReply)}</div>` : ''}
           </div>
 
           <div class="quick-row">
             <button type="button" class="quick-tile" data-hub="quick-hug">
               <span class="qt-ico">❤️</span>
-              <span class="qt-txt"><b>Передать тепло</b><small>объятий: ${state.hugs}</small></span>
+              <span class="qt-txt"><b>Послать тепло</b><small>объятий: ${state.hugs}</small></span>
             </button>
-            <button type="button" class="quick-tile" data-hub="goto-card" data-idx="2">
-              <span class="qt-ico">✦</span>
-              <span class="qt-txt"><b>Геншин 5★</b><small>коллекция: ${state.genshinPulled.length}/6</small></span>
+            <button type="button" class="quick-tile" data-hub="goto-plan" data-sub="wishes">
+              <span class="qt-ico">🌠</span>
+              <span class="qt-txt"><b>Мои желания</b><small>сохранено: ${state.wishes.length}</small></span>
             </button>
           </div>
-        </section>
-      `;
-    }
 
-    function renderCardsTab() {
-      const cards = CFG.cards || [];
-      const idx = Math.max(0, Math.min(cards.length - 1, state.cardIdx));
-      const card = cards[idx];
-      if (!card || !Cards) return '';
-
-      const cardState = {
-        adminNote: state.adminNote,
-        frenchIdx: state.frenchIdx,
-        frenchFavs: state.frenchFavs,
-        genshinPulled: state.genshinPulled,
-        genshinLast: state.genshinLast,
-        genshinFlash: state.genshinFlash,
-        reasonIdx: state.reasonIdx,
-        comfortIdx: state.comfortIdx,
-        promises: state.promises,
-      };
-
-      return `
-        <section class="hub-section fade-in">
-          <div class="chip-strip">
-            ${cards.map((c, i) => `
-              <button type="button" class="pill-chip${i === idx ? ' active' : ''}" data-hub="set-card" data-idx="${i}">
-                ${esc(c.short || c.title)}
-              </button>
-            `).join('')}
-          </div>
-
-          <div class="embedded-card-wrap" id="embedded-card-wrap">
-            <article class="love-card embedded theme-${esc(card.theme || 'rose')}" data-type="${esc(card.type)}">
-              <div class="card-glow" aria-hidden="true"></div>
-              <div class="card-inner">${Cards.renderCardInner(card, cardState)}</div>
-            </article>
-          </div>
-
-          <div class="deck-nav compact">
-            <button type="button" class="deck-arrow" data-hub="set-card" data-idx="${idx - 1}" ${idx === 0 ? 'disabled' : ''}>‹</button>
-            <div class="deck-dots">
-              ${cards.map((_, i) => `<button type="button" class="deck-dot${i === idx ? ' active' : ''}" data-hub="set-card" data-idx="${i}"></button>`).join('')}
+          <div class="glass-card recap-hero">
+            <div class="recap-hero-glow" aria-hidden="true"></div>
+            <div class="recap-hero-body">
+              <div class="gc-eyebrow gold">🎄 ИТОГИ 2026 ГОДА</div>
+              <h2 class="recap-hero-title">Новогодняя сказка и открытки</h2>
+              <p class="recap-hero-sub">Ёлка из слов, золотая спираль и все 9 памятных карточек 2026 года</p>
+              <button type="button" class="btn-primary" data-hub="open-recap">▶ Открыть «Итоги 2026»</button>
             </div>
-            <button type="button" class="deck-arrow" data-hub="set-card" data-idx="${idx + 1}" ${idx >= cards.length - 1 ? 'disabled' : ''}>›</button>
           </div>
         </section>
       `;
     }
 
-    function renderWishesTab() {
-      const sub = state.wishSub;
+    function renderPlansTab() {
+      const sub = state.planSub;
       let inner = '';
 
       if (sub === 'wishes') {
@@ -304,37 +249,37 @@
           <div class="glass-card wish-panel">
             <div class="wish-orb${state.wishSent ? ' sent' : ''}" aria-hidden="true"><div class="wish-flame"></div></div>
             <h2 class="panel-title">Загадай желание</h2>
-            <p class="panel-sub">Оно сохранится в нашей базе и сразу прилетит ко мне в ЛС ✨</p>
+            <p class="panel-sub">Напиши, чего хочется — пусть звёзды сохранят ✨</p>
             ${state.wishSent ? `
               <div class="wish-done">
-                <div class="wish-done-title">Желание уже летит ко мне ✨</div>
-                <p class="wish-done-text">Я получил его и постараюсь сделать всё, чтобы оно сбылось.</p>
+                <div class="wish-done-title">Желание улетело к звёздам ✨</div>
+                <p class="wish-done-text">Пусть оно обязательно сбудется.</p>
                 <button type="button" class="wish-again" data-hub="reset-wish">загадать ещё одно</button>
               </div>
             ` : `
               <div class="wish-form">
                 <input type="text" class="wish-input" data-bind="wishDraft" maxlength="200"
-                  placeholder="моё заветное желание…" value="${esc(state.wishDraft)}">
+                  placeholder="чего хочется прямо сейчас…" value="${esc(state.wishDraft)}">
                 <button type="button" class="btn-primary" data-hub="send-wish">✨ Отправить к звёздам</button>
               </div>
             `}
           </div>
 
           <div class="list-block">
-            <div class="list-head">Сохранённые желания (${state.wishes.length})</div>
+            <div class="list-head">Мои желания (${state.wishes.length})</div>
             ${state.wishes.length ? state.wishes.map((w) => `
               <div class="wish-item${w.status === 'done' ? ' done' : ''}">
                 <div class="wish-item-row"><span>${w.status === 'done' ? '✅' : '✨'} ${esc(w.text)}</span></div>
-                ${w.admin_reply ? `<div class="wish-reply">💌 ответ: ${esc(w.admin_reply)}</div>` : ''}
+                ${w.admin_reply ? `<div class="wish-reply">💌 ${esc(w.admin_reply)}</div>` : ''}
               </div>
-            `).join('') : '<div class="empty-hint">Здесь появятся все твои желания и мои ответы на них ✨</div>'}
+            `).join('') : '<div class="empty-hint">Здесь хранятся все твои желания ✨</div>'}
           </div>
         `;
       } else if (sub === 'coupons') {
         inner = `
           <div class="glass-card">
             <div class="gc-eyebrow gold">🎟️ КУПОНЫ ДЛЯ ЛИЗЫ</div>
-            <p class="gc-sub">Нажми на любой — мне сразу придёт уведомление в Telegram</p>
+            <p class="gc-sub">Выбирай любой, когда захочется</p>
             <div class="coupon-list">
               ${state.coupons.map((c) => {
                 const st = c.status || 'available';
@@ -360,15 +305,15 @@
             <div class="row-between">
               <div>
                 <div class="gc-eyebrow mint">🗺️ КОПИЛКА СВИДАНИЙ</div>
-                <p class="gc-sub">Отмечай, что хочешь скоро, или добавляй свои идеи</p>
+                <p class="gc-sub">Отмечай, что хочется в ближайшее время, или добавляй свои идеи</p>
               </div>
               <button type="button" class="mini-add" data-hub="toggle-date-form">${state.dateFormOpen ? '✕' : '+ идея'}</button>
             </div>
             ${state.dateFormOpen ? `
               <div class="inline-form">
-                <input type="text" class="hub-input" data-bind="dateDraftTitle" maxlength="90" placeholder="Название свидания…" value="${esc(state.dateDraftTitle)}">
-                <input type="text" class="hub-input" data-bind="dateDraftDesc" maxlength="140" placeholder="Подробности (необязательно)…" value="${esc(state.dateDraftDesc)}">
-                <button type="button" class="btn-primary" data-hub="save-date">💞 Добавить в копилку</button>
+                <input type="text" class="hub-input" data-bind="dateDraftTitle" maxlength="90" placeholder="Куда сходим или чем займёмся…" value="${esc(state.dateDraftTitle)}">
+                <input type="text" class="hub-input" data-bind="dateDraftDesc" maxlength="140" placeholder="Детали (необязательно)…" value="${esc(state.dateDraftDesc)}">
+                <button type="button" class="btn-primary" data-hub="save-date">💞 Добавить в список</button>
               </div>
             ` : ''}
             <div class="date-list">
@@ -404,35 +349,23 @@
       `;
     }
 
-    function renderStoryTab() {
+    function renderMomentsTab() {
       return `
         <section class="hub-section fade-in">
-          <div class="glass-card recap-summary">
-            <div class="gc-eyebrow gold">✨ ИТОГИ 2026 ГОДА</div>
-            <h2 class="panel-title">Наш год в деталях</h2>
-            <div class="bento-grid">
-              <div class="bento-box"><span class="bb-val">∞</span><span class="bb-lbl">Причин любить тебя</span></div>
-              <div class="bento-box"><span class="bb-val">${state.hugs}</span><span class="bb-lbl">Передано тепла</span></div>
-              <div class="bento-box"><span class="bb-val">${state.genshinPulled.length}/6</span><span class="bb-lbl">Геншин 5★</span></div>
-              <div class="bento-box"><span class="bb-val">${state.wishes.length}</span><span class="bb-lbl">Загадано желаний</span></div>
-            </div>
-            <button type="button" class="btn-primary" data-hub="open-recap">🎄 Запустить «Итоги 2026»</button>
-          </div>
-
           <div class="glass-card">
             <div class="row-between">
               <div>
-                <div class="gc-eyebrow rose">📖 НАША ИСТОРИЯ</div>
-                <p class="gc-sub">Моменты, которые хочется сохранить навсегда</p>
+                <div class="gc-eyebrow rose">📖 ДНЕВНИК НАШИХ МОМЕНТОВ</div>
+                <p class="gc-sub">Сохраняй маленькие и большие события, чтобы перечитывать их позже</p>
               </div>
               <button type="button" class="mini-add" data-hub="toggle-mem-form">${state.memFormOpen ? '✕' : '+ момент'}</button>
             </div>
             ${state.memFormOpen ? `
               <div class="inline-form">
                 <input type="text" class="hub-input" data-bind="memDraftDate" maxlength="20" placeholder="Когда (например Январь 2027)…" value="${esc(state.memDraftDate)}">
-                <input type="text" class="hub-input" data-bind="memDraftTitle" maxlength="90" placeholder="Название момента…" value="${esc(state.memDraftTitle)}">
-                <input type="text" class="hub-input" data-bind="memDraftText" maxlength="240" placeholder="Коротко о том, что запомнилось…" value="${esc(state.memDraftText)}">
-                <button type="button" class="btn-primary" data-hub="save-mem">✨ Сохранить в историю</button>
+                <input type="text" class="hub-input" data-bind="memDraftTitle" maxlength="90" placeholder="Что случилось…" value="${esc(state.memDraftTitle)}">
+                <input type="text" class="hub-input" data-bind="memDraftText" maxlength="240" placeholder="Пара тёплых слов об этом дне…" value="${esc(state.memDraftText)}">
+                <button type="button" class="btn-primary" data-hub="save-mem">✨ Сохранить момент</button>
               </div>
             ` : ''}
             <div class="timeline">
@@ -452,43 +385,59 @@
       `;
     }
 
-    function renderLoveTab() {
-      const frCard = (CFG.cards || []).find((c) => c.type === 'french');
-      const daily = getDailyFrench(frCard && frCard.items);
+    function renderCozyTab() {
+      const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
+      const frItem = (frCard.items || [])[state.frenchIdx] || null;
+      const isFrFav = state.frenchFavs.includes(state.frenchIdx);
+      const gItems = gCard.items || [];
+      const gLast = state.genshinLast;
+
       return `
         <section class="hub-section fade-in">
+          <div class="glass-card">
+            <div class="gc-eyebrow rose">🌙 КОГДА НУЖНА ПОДДЕРЖКА</div>
+            <div class="cozy-quote">${esc(comfortText)}</div>
+            <button type="button" class="btn-primary" data-hub="next-comfort">🤍 Обнять словами</button>
+          </div>
+
+          ${frItem ? `
+            <div class="glass-card daily-fr">
+              <div class="gc-eyebrow gold">🥐 ФРАНЦУЗСКИЙ НА СЕГОДНЯ</div>
+              <div class="daily-fr-main">«${esc(frItem.fr)}»</div>
+              <div class="daily-fr-pron">[ ${esc(frItem.pron)} ]</div>
+              <div class="daily-fr-ru">${esc(frItem.ru)}</div>
+              <div class="french-actions cozy-fr-act">
+                <button type="button" class="card-cta french-fav${isFrFav ? ' on' : ''}" data-hub="fav-french">${isFrFav ? '♥ в любимых' : '♡ нравится'}</button>
+                <button type="button" class="card-ghost" data-hub="next-french">другая →</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="glass-card cozy-genshin">
+            <div class="row-between">
+              <div class="gc-eyebrow gold">✦ МОЛИТВА ДНЯ · 5★</div>
+              <span class="g-primo">✦ ∞</span>
+            </div>
+            ${gLast ? `
+              <div class="cozy-g-drop${state.genshinFlash ? ' flash' : ''}">
+                <div class="g-stars">★ ★ ★ ★ ★</div>
+                <div class="cozy-g-name">${esc(gLast.icon || '✦')} ${esc(gLast.name)}</div>
+                <div class="cozy-g-lore">${esc(gLast.lore)}</div>
+              </div>
+            ` : `<p class="gc-sub">100% гарант на тёплую 5★ легендарку — коллекция ${state.genshinPulled.length} из ${gItems.length}</p>`}
+            <button type="button" class="card-cta g-pull-btn" data-hub="genshin-pull">✦ Помолиться · 160 ✦</button>
+          </div>
+
           <div class="glass-card love-pulse-card">
-            <div class="gc-eyebrow rose">❤️ ПУЛЬС НАШЕГО ТЕПЛА</div>
-            <h2 class="panel-title">Передай мне объятие</h2>
-            <p class="panel-sub">Каждое нажатие на сердце отправляет мне тёплый сигнал</p>
-            <div class="pulse-stage">
-              <button type="button" class="pulse-btn" data-hub="big-hug" aria-label="Отправить тепло">
+            <div class="gc-eyebrow rose">❤️ ПОСЛАТЬ ТЕПЛО</div>
+            <div class="pulse-stage compact">
+              <button type="button" class="pulse-btn" data-hub="big-hug" aria-label="Послать тепло">
                 <span class="pulse-ring r1"></span>
                 <span class="pulse-ring r2"></span>
                 <span class="pulse-heart">♥</span>
               </button>
             </div>
-            <div class="pulse-count">${state.hugs ? `послано тепла: <b>${state.hugs}</b> 🤍` : 'коснись сердца, чтобы почувствовать тепло'}</div>
-          </div>
-
-          ${daily ? `
-            <div class="glass-card daily-fr">
-              <div class="gc-eyebrow gold">🥐 ФРАЗА ДНЯ НА ФРАНЦУЗСКОМ</div>
-              <div class="daily-fr-main">«${esc(daily.fr)}»</div>
-              <div class="daily-fr-pron">[ ${esc(daily.pron)} ]</div>
-              <div class="daily-fr-ru">${esc(daily.ru)}</div>
-            </div>
-          ` : ''}
-
-          <div class="quick-row">
-            <button type="button" class="quick-tile" data-hub="open-recap">
-              <span class="qt-ico">🎄</span>
-              <span class="qt-txt"><b>Итоги 2026</b><small>пересмотреть сказку</small></span>
-            </button>
-            <button type="button" class="quick-tile" data-hub="goto-card" data-idx="2">
-              <span class="qt-ico">✦</span>
-              <span class="qt-txt"><b>Молитва 5★</b><small>баннер Геншина</small></span>
-            </button>
+            <div class="pulse-count">${state.hugs ? `послано тепла: <b>${state.hugs}</b> 🤍` : 'коснись сердца, когда хочется почувствовать тепло'}</div>
           </div>
         </section>
       `;
@@ -499,10 +448,9 @@
         b.classList.toggle('active', b.dataset.tab === state.tab);
       });
       if (state.tab === 'home') contentEl.innerHTML = renderHome();
-      else if (state.tab === 'cards') contentEl.innerHTML = renderCardsTab();
-      else if (state.tab === 'wishes') contentEl.innerHTML = renderWishesTab();
-      else if (state.tab === 'story') contentEl.innerHTML = renderStoryTab();
-      else contentEl.innerHTML = renderLoveTab();
+      else if (state.tab === 'plans') contentEl.innerHTML = renderPlansTab();
+      else if (state.tab === 'moments') contentEl.innerHTML = renderMomentsTab();
+      else contentEl.innerHTML = renderCozyTab();
       state.genshinFlash = false;
     }
 
@@ -535,147 +483,134 @@
     });
 
     contentEl.addEventListener('click', (e) => {
-      // 1. Действия самого Хаба
       const hubBtn = e.target.closest('[data-hub]');
-      if (hubBtn) {
-        const act = hubBtn.dataset.hub;
-        if (act === 'open-recap') {
-          if (Scene && Scene.openRecap) Scene.openRecap(0);
-        } else if (act === 'pick-mood') {
-          const mid = hubBtn.dataset.id;
-          const m = (CFG.moods || []).find((x) => x.id === mid);
-          if (!m) return;
-          const note = (state.moodNoteDraft || '').trim();
-          state.lastMood = { mood_id: m.id, mood_label: `${m.icon} ${m.label}`, note };
-          state.moodReply = m.reply;
-          state.moodNoteDraft = '';
-          spark(e, 'rose', 1.15);
-          haptic('success');
-          render();
-          sendEvent('mood', { id: m.id, label: `${m.icon} ${m.label}`, note }, { queueIfOffline: true });
-        } else if (act === 'quick-hug' || act === 'big-hug') {
-          state.hugs += 1;
-          writeStore(ST_HUGS, state.hugs);
-          spark(e, 'rose', act === 'big-hug' ? 1.45 : 1.0);
-          haptic('medium');
-          render();
-          if (act === 'big-hug') {
-            const b = contentEl.querySelector('.pulse-btn');
-            if (b) { b.classList.add('beating'); setTimeout(() => b.classList.remove('beating'), 500); }
-          }
-          sendEvent('pulse', { total: state.hugs });
-        } else if (act === 'goto-card') {
-          state.tab = 'cards';
-          state.cardIdx = Number(hubBtn.dataset.idx) || 0;
-          contentEl.scrollTop = 0;
-          haptic('light');
-          render();
-        } else if (act === 'set-card') {
-          const n = (CFG.cards || []).length;
-          const next = Math.max(0, Math.min(n - 1, Number(hubBtn.dataset.idx)));
-          if (next !== state.cardIdx) {
-            state.cardIdx = next;
-            haptic('light');
-            render();
-          }
-        } else if (act === 'set-sub') {
-          state.wishSub = hubBtn.dataset.sub;
-          haptic('light');
-          render();
-        } else if (act === 'send-wish') {
-          const text = (state.wishDraft || '').trim();
-          if (!text) {
-            const inp = contentEl.querySelector('.wish-input');
-            if (inp) { inp.focus(); inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 380); }
-            return;
-          }
-          state.wishSent = true;
-          state.wishDraft = '';
-          state.wishes = [{ text, status: 'new', admin_reply: '' }].concat(state.wishes).slice(0, 20);
-          writeStore(ST_WISHES, state.wishes);
-          spark(e, 'gold', 1.6);
-          haptic('success');
-          render();
-          sendEvent('wish', { text }, { queueIfOffline: true });
-        } else if (act === 'reset-wish') {
-          state.wishSent = false;
-          haptic('light');
-          render();
-        } else if (act === 'toggle-coupon') {
-          const id = hubBtn.dataset.id;
-          const c = state.coupons.find((x) => String(x.id) === String(id));
-          if (!c || c.status === 'done') return;
-          c.status = c.status === 'active' ? 'available' : 'active';
-          writeStore(ST_COUPONS, state.coupons);
-          if (c.status === 'active') { spark(e, 'gold', 1.25); haptic('success'); }
-          else haptic('light');
-          render();
-          sendEvent('coupon', { id }, { queueIfOffline: true });
-        } else if (act === 'toggle-date-form') {
-          state.dateFormOpen = !state.dateFormOpen;
-          haptic('light');
-          render();
-        } else if (act === 'save-date') {
-          const title = (state.dateDraftTitle || '').trim();
-          if (!title) return;
-          const desc = (state.dateDraftDesc || '').trim();
-          state.dates = [{ id: Date.now(), icon: '💞', title, desc, status: 'want' }].concat(state.dates);
-          writeStore(ST_DATES, state.dates);
-          state.dateDraftTitle = '';
-          state.dateDraftDesc = '';
-          state.dateFormOpen = false;
-          spark(e, 'rose', 1.3);
-          haptic('success');
-          render();
-          sendEvent('date_add', { title, desc }, { queueIfOffline: true });
-        } else if (act === 'toggle-date') {
-          const id = Number(hubBtn.dataset.id);
-          const d = state.dates.find((x) => Number(x.id) === id);
-          if (!d || d.status === 'done') return;
-          d.status = d.status === 'want' ? 'idea' : 'want';
-          writeStore(ST_DATES, state.dates);
-          if (d.status === 'want') { spark(e, 'mint', 1.15); haptic('success'); }
-          else haptic('light');
-          render();
-          sendEvent('date_toggle', { id }, { queueIfOffline: true });
-        } else if (act === 'toggle-mem-form') {
-          state.memFormOpen = !state.memFormOpen;
-          haptic('light');
-          render();
-        } else if (act === 'save-mem') {
-          const title = (state.memDraftTitle || '').trim();
-          if (!title) return;
-          const text = (state.memDraftText || '').trim();
-          const dateLabel = (state.memDraftDate || '2027').trim();
-          state.memories = [{ id: Date.now(), date_label: dateLabel, icon: '✨', title, text }].concat(state.memories);
-          writeStore(ST_MEMORIES, state.memories);
-          state.memDraftTitle = '';
-          state.memDraftText = '';
-          state.memFormOpen = false;
-          spark(e, 'gold', 1.3);
-          haptic('success');
-          render();
-          sendEvent('memory_add', { title, text, date_label: dateLabel }, { queueIfOffline: true });
+      if (!hubBtn) return;
+      const act = hubBtn.dataset.hub;
+
+      if (act === 'open-recap') {
+        if (Scene && Scene.openRecap) Scene.openRecap(0);
+      } else if (act === 'pick-mood') {
+        const mid = hubBtn.dataset.id;
+        const m = (CFG.moods || []).find((x) => x.id === mid);
+        if (!m) return;
+        const note = (state.moodNoteDraft || '').trim();
+        state.lastMood = { mood_id: m.id, mood_label: `${m.icon} ${m.label}`, note };
+        state.moodReply = m.reply;
+        state.moodNoteDraft = '';
+        spark(e, 'rose', 1.15);
+        haptic('success');
+        render();
+        sendEvent('mood', { id: m.id, label: `${m.icon} ${m.label}`, note }, { queueIfOffline: true });
+      } else if (act === 'quick-hug' || act === 'big-hug') {
+        state.hugs += 1;
+        writeStore(ST_HUGS, state.hugs);
+        spark(e, 'rose', act === 'big-hug' ? 1.45 : 1.0);
+        haptic('medium');
+        render();
+        if (act === 'big-hug') {
+          const b = contentEl.querySelector('.pulse-btn');
+          if (b) { b.classList.add('beating'); setTimeout(() => b.classList.remove('beating'), 500); }
         }
-        return;
-      }
-
-      // 2. Интерактивные кнопки внутри встроенных карточек (вкладка «Карточки»)
-      const cardBtn = e.target.closest('[data-action]');
-      if (!cardBtn) return;
-      const card = (CFG.cards || [])[state.cardIdx];
-      if (!card) return;
-      const act = cardBtn.dataset.action;
-
-      if (act === 'next-french') {
-        const n = (card.items || []).length;
+        sendEvent('pulse', { total: state.hugs });
+      } else if (act === 'goto-plan') {
+        state.tab = 'plans';
+        state.planSub = hubBtn.dataset.sub || 'wishes';
+        contentEl.scrollTop = 0;
+        haptic('light');
+        render();
+      } else if (act === 'set-sub') {
+        state.planSub = hubBtn.dataset.sub;
+        haptic('light');
+        render();
+      } else if (act === 'send-wish') {
+        const text = (state.wishDraft || '').trim();
+        if (!text) {
+          const inp = contentEl.querySelector('.wish-input');
+          if (inp) { inp.focus(); inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 380); }
+          return;
+        }
+        state.wishSent = true;
+        state.wishDraft = '';
+        state.wishes = [{ text, status: 'new', admin_reply: '' }].concat(state.wishes).slice(0, 20);
+        writeStore(ST_WISHES, state.wishes);
+        spark(e, 'gold', 1.6);
+        haptic('success');
+        render();
+        sendEvent('wish', { text }, { queueIfOffline: true });
+      } else if (act === 'reset-wish') {
+        state.wishSent = false;
+        haptic('light');
+        render();
+      } else if (act === 'toggle-coupon') {
+        const id = hubBtn.dataset.id;
+        const c = state.coupons.find((x) => String(x.id) === String(id));
+        if (!c || c.status === 'done') return;
+        c.status = c.status === 'active' ? 'available' : 'active';
+        writeStore(ST_COUPONS, state.coupons);
+        if (c.status === 'active') { spark(e, 'gold', 1.25); haptic('success'); }
+        else haptic('light');
+        render();
+        sendEvent('coupon', { id }, { queueIfOffline: true });
+      } else if (act === 'toggle-date-form') {
+        state.dateFormOpen = !state.dateFormOpen;
+        haptic('light');
+        render();
+      } else if (act === 'save-date') {
+        const title = (state.dateDraftTitle || '').trim();
+        if (!title) return;
+        const desc = (state.dateDraftDesc || '').trim();
+        state.dates = [{ id: Date.now(), icon: '💞', title, desc, status: 'want' }].concat(state.dates);
+        writeStore(ST_DATES, state.dates);
+        state.dateDraftTitle = '';
+        state.dateDraftDesc = '';
+        state.dateFormOpen = false;
+        spark(e, 'rose', 1.3);
+        haptic('success');
+        render();
+        sendEvent('date_add', { title, desc }, { queueIfOffline: true });
+      } else if (act === 'toggle-date') {
+        const id = Number(hubBtn.dataset.id);
+        const d = state.dates.find((x) => Number(x.id) === id);
+        if (!d || d.status === 'done') return;
+        d.status = d.status === 'want' ? 'idea' : 'want';
+        writeStore(ST_DATES, state.dates);
+        if (d.status === 'want') { spark(e, 'mint', 1.15); haptic('success'); }
+        else haptic('light');
+        render();
+        sendEvent('date_toggle', { id }, { queueIfOffline: true });
+      } else if (act === 'toggle-mem-form') {
+        state.memFormOpen = !state.memFormOpen;
+        haptic('light');
+        render();
+      } else if (act === 'save-mem') {
+        const title = (state.memDraftTitle || '').trim();
+        if (!title) return;
+        const text = (state.memDraftText || '').trim();
+        const dateLabel = (state.memDraftDate || '2027').trim();
+        state.memories = [{ id: Date.now(), date_label: dateLabel, icon: '✨', title, text }].concat(state.memories);
+        writeStore(ST_MEMORIES, state.memories);
+        state.memDraftTitle = '';
+        state.memDraftText = '';
+        state.memFormOpen = false;
+        spark(e, 'gold', 1.3);
+        haptic('success');
+        render();
+        sendEvent('memory_add', { title, text, date_label: dateLabel }, { queueIfOffline: true });
+      } else if (act === 'next-comfort') {
+        const n = (comfortCard.items || []).length;
+        state.comfortIdx = Cards ? Cards.nextNonRepeating(state.comfortIdx, n) : ((state.comfortIdx + 1) % Math.max(1, n));
+        spark(e, 'rose', 1.0);
+        haptic('soft');
+        render();
+      } else if (act === 'next-french') {
+        const n = (frCard.items || []).length;
         state.frenchIdx = n ? (state.frenchIdx + 1) % n : 0;
         spark(e, 'gold', 0.8);
         haptic('light');
         render();
       } else if (act === 'fav-french') {
         const fi = state.frenchIdx;
-        const item = (card.items || [])[fi];
+        const item = (frCard.items || [])[fi];
         if (!item) return;
         const has = state.frenchFavs.includes(fi);
         state.frenchFavs = has ? state.frenchFavs.filter((x) => x !== fi) : state.frenchFavs.concat(fi);
@@ -685,7 +620,7 @@
         render();
         sendEvent('french_fav', { idx: fi, fr: item.fr, ru: item.ru });
       } else if (act === 'genshin-pull') {
-        const items = card.items || [];
+        const items = gCard.items || [];
         if (!items.length) return;
         const unpulled = items.filter((it) => !state.genshinPulled.includes(it.id));
         const pool = unpulled.length ? unpulled : items;
@@ -700,51 +635,9 @@
         haptic('success');
         render();
         sendEvent('genshin_pull', { id: pick.id, name: pick.name });
-      } else if (act === 'next-reason') {
-        const n = (card.items || []).length;
-        state.reasonIdx = n ? (state.reasonIdx + 1) % n : 0;
-        spark(e, 'gold', 0.9);
-        haptic('light');
-        render();
-      } else if (act === 'next-comfort') {
-        const n = (card.items || []).length;
-        state.comfortIdx = Cards.nextNonRepeating(state.comfortIdx, n);
-        spark(e, 'rose', 1.0);
-        haptic('soft');
-        render();
-      } else if (act === 'toggle-promise') {
-        const pi = Number(cardBtn.dataset.idx);
-        const cur = !!(state.promises[pi] || state.promises[String(pi)]);
-        state.promises[String(pi)] = !cur;
-        writeStore(ST_PROMISES, state.promises);
-        const items = card.items || [];
-        const allLit = items.every((_, i) => state.promises[i] || state.promises[String(i)]);
-        spark(e, allLit ? 'gold' : 'mint', allLit ? 1.45 : 0.85);
-        haptic(allLit ? 'success' : 'light');
-        render();
-        sendEvent('promise', { idx: pi, lit: !cur, text: items[pi] || '', all_lit: allLit });
       }
     });
 
-    // Свайп карточек влево/вправо на вкладке «Карточки»
-    let swipe = null;
-    contentEl.addEventListener('pointerdown', (e) => {
-      if (state.tab !== 'cards' || !e.target.closest('.embedded-card-wrap')) return;
-      swipe = { x0: e.clientX, y0: e.clientY, t0: performance.now() };
-    });
-    contentEl.addEventListener('pointerup', (e) => {
-      if (!swipe) return;
-      const dx = e.clientX - swipe.x0;
-      const dy = e.clientY - swipe.y0;
-      swipe = null;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        const n = (CFG.cards || []).length;
-        const next = dx < 0 ? Math.min(n - 1, state.cardIdx + 1) : Math.max(0, state.cardIdx - 1);
-        if (next !== state.cardIdx) { state.cardIdx = next; haptic('light'); render(); }
-      }
-    });
-
-    // Обновление счётчика «мы вместе» раз в минуту
     setInterval(() => {
       if (state.tab === 'home' && state.startDate) {
         const el = document.getElementById('together-counter');
@@ -753,10 +646,8 @@
       }
     }, 30000);
 
-    updateStatusBadge();
     render();
 
-    // Подгружаем живое состояние из SQLite БД бота
     if (Api && params.get('pause') !== '1') {
       Api.fetchState().then((st) => { if (st) applyServerState(st); });
       const tg = window.Telegram && window.Telegram.WebApp;
@@ -764,5 +655,9 @@
     }
   }
 
-  return { init, getGreeting, formatTogether, getDailyFrench, plural };
+  function applyState(st) {
+    if (activeApplier) activeApplier(st);
+  }
+
+  return { init, applyState, getGreeting, formatTogether, getDailyFrench, plural };
 });

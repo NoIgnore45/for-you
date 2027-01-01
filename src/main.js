@@ -140,9 +140,13 @@
   const codeEl = document.getElementById('code');
   const messageEl = document.getElementById('message');
   const actionsEl = document.getElementById('actions');
-  const enterWorldBtn = document.getElementById('enter-world');
+  const openCardsEl = document.getElementById('open-cards');
+  const deckEl = document.getElementById('deck');
   const exitRecapBtn = document.getElementById('exit-recap');
   const replayEl = document.getElementById('replay');
+
+  if (openCardsEl && CFG.cardsButton) openCardsEl.textContent = CFG.cardsButton;
+  if (openCardsEl && !(CFG.cards && CFG.cards.length)) openCardsEl.style.display = 'none';
 
   const codeLines = CFG.code || [];
   const codeTimes = codeLines.map((_, i) => (CODE_TIMES[i] != null ? CODE_TIMES[i] : 14.6 + (i - 10) * 0.4));
@@ -157,7 +161,9 @@
   const seek = parseFloat(params.get('t')) || 0;
   const speed = parseFloat(params.get('speed')) || 1;
   const paused = params.get('pause') === '1';
-  const wantRecap = params.get('view') === 'recap' || params.has('t');
+  const startCards = params.get('cards') === '1' || params.has('card');
+  const startCardIdx = parseInt(params.get('card'), 10) || 0;
+  const wantRecap = params.get('view') === 'recap' || params.has('t') || startCards;
 
   let mode = wantRecap ? 'recap' : 'hub';
   let W = 0, H = 0, dpr = 1;
@@ -830,6 +836,7 @@
       restartRecap(atSec || 0);
       haptic('soft');
     } else {
+      if (deck && deck.isOpen) deck.close();
       sparks = [];
       ripples = [];
       haptic('light');
@@ -855,15 +862,36 @@
     }
   }
 
+  const api = window.LoveApi || null;
+  const deck = deckEl && window.LoveCards && CFG.cards && CFG.cards.length
+    ? new window.LoveCards.Deck(deckEl, CFG.cards, {
+        onSpark: burstAt,
+        onHaptic: haptic,
+        onEvent: (type, payload, opts) => {
+          if (!api) return Promise.resolve(null);
+          return api.sendEvent(type, payload, opts).then((res) => {
+            if (res && res.state && window.LoveHub && window.LoveHub.applyState) {
+              window.LoveHub.applyState(res.state);
+            }
+            return res;
+          });
+        },
+      })
+    : null;
+
   /* ---------- События ---------- */
   canvas.addEventListener('pointerdown', (e) => {
     if (mode !== 'recap') return;
     burstAt(e.clientX, e.clientY, 'gold', 1);
     haptic('light');
   });
-  if (enterWorldBtn) enterWorldBtn.addEventListener('click', () => setMode('hub'));
+  if (openCardsEl && deck) openCardsEl.addEventListener('click', () => deck.open());
   if (exitRecapBtn) exitRecapBtn.addEventListener('click', () => setMode('hub'));
-  if (replayEl) replayEl.addEventListener('click', () => { haptic('soft'); restartRecap(0); });
+  if (replayEl) replayEl.addEventListener('click', () => {
+    if (deck && deck.isOpen) deck.close();
+    haptic('soft');
+    restartRecap(0);
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = performance.now();
@@ -882,6 +910,7 @@
   window.LoveScene = {
     openRecap: (at) => setMode('recap', at || 0),
     openHub: () => setMode('hub'),
+    applyDeckState: (st) => { if (deck && st) deck.applyServerState(st); },
     burst: burstAt,
     haptic,
     getMode: () => mode,
@@ -892,9 +921,10 @@
     hubStart = performance.now();
     build();
     setMode(mode, seek);
-    if (seek > 0 && mode === 'recap') {
+    if ((seek > 0 || startCards) && mode === 'recap') {
       document.body.classList.add('instant');
       updateRecapDom(seek);
+      if (startCards && deck) deck.open(startCardIdx);
       requestAnimationFrame(() => document.body.classList.remove('instant'));
     }
     if (window.LoveHub && window.LoveHub.init) window.LoveHub.init();
