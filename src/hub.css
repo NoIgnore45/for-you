@@ -1,0 +1,458 @@
+/* ---------- Оболочка центра отношений «Наш мир» ---------- */
+.hub {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: Nunito, system-ui, -apple-system, sans-serif;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+body.mode-recap .hub {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.98);
+}
+
+/* Верхняя полоса */
+.hub-header {
+  width: min(100%, 480px);
+  padding: calc(12px + env(safe-area-inset-top)) 18px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+}
+.hub-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hub-logo {
+  font: 800 14px "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  color: #fff6f8;
+  text-shadow: 0 0 14px rgba(255, 130, 165, 0.35);
+}
+.hub-status {
+  font: 600 10.5px "JetBrains Mono", ui-monospace, monospace;
+  color: rgba(255, 255, 255, 0.42);
+}
+.hub-status.online { color: #6ef5c8; text-shadow: 0 0 10px rgba(110, 245, 200, 0.45); }
+
+.hub-recap-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 212, 128, 0.34);
+  background: linear-gradient(135deg, rgba(255, 195, 95, 0.16), rgba(70, 215, 165, 0.12));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffebc2;
+  font: 700 12px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+.hub-recap-pill:hover { border-color: rgba(255, 224, 155, 0.6); }
+.hub-recap-pill:active { transform: scale(0.95); }
+
+/* Прокручиваемое содержимое вкладки */
+.hub-content {
+  width: min(100%, 480px);
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 16px calc(92px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.hub-content::-webkit-scrollbar { display: none; }
+
+.hub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.fade-in { animation: hubFade 0.32s ease; }
+@keyframes hubFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Стеклянные блоки ---------- */
+.glass-card {
+  position: relative;
+  border-radius: 22px;
+  padding: 18px 18px 17px;
+  background: linear-gradient(160deg, rgba(22, 23, 35, 0.84), rgba(11, 12, 20, 0.9));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.gc-eyebrow {
+  font: 600 10.5px "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  color: rgba(255, 215, 165, 0.88);
+  margin-bottom: 6px;
+}
+.gc-eyebrow.rose { color: #ff94b6; }
+.gc-eyebrow.gold { color: #ffd780; }
+.gc-eyebrow.mint { color: #6ef0c6; }
+.gc-sub {
+  font: 500 12.5px/1.38 Nunito, system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.55);
+  margin-bottom: 12px;
+}
+.panel-title {
+  font: 800 20px/1.22 Nunito, system-ui, sans-serif;
+  color: #fff;
+  margin-bottom: 5px;
+}
+.panel-sub {
+  font: 500 13px/1.4 Nunito, system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.58);
+  margin-bottom: 14px;
+}
+
+/* ---------- Главная ---------- */
+.hero-greet { padding: 4px 2px 2px; }
+.greet-title {
+  font: 800 clamp(22px, 6vw, 27px)/1.2 Nunito, system-ui, sans-serif;
+  color: #fff;
+  text-shadow: 0 0 22px rgba(255, 180, 200, 0.25);
+  margin-bottom: 8px;
+}
+.together-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 105, 145, 0.12);
+  border: 1px solid rgba(255, 130, 165, 0.26);
+  font: 600 12px Nunito, system-ui, sans-serif;
+  color: #ffdce6;
+}
+.together-pill b { color: #fff; font-weight: 800; }
+
+.note-card {
+  border-color: rgba(255, 190, 145, 0.26);
+  background: linear-gradient(145deg, rgba(255, 115, 150, 0.13), rgba(20, 20, 32, 0.88) 55%, rgba(255, 185, 105, 0.1));
+}
+.note-text {
+  font: 600 14.5px/1.52 Nunito, system-ui, sans-serif;
+  color: #fff4f0;
+}
+
+/* Баннер «🎄 Итоги 2026» */
+.recap-hero {
+  border-color: rgba(94, 240, 194, 0.28);
+  background: linear-gradient(140deg, rgba(20, 62, 54, 0.52), rgba(14, 16, 28, 0.92) 55%, rgba(88, 62, 22, 0.34));
+}
+.recap-hero-glow {
+  position: absolute;
+  top: -35px; right: -25px;
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 210, 105, 0.38), rgba(60, 225, 175, 0.14) 55%, transparent 72%);
+  filter: blur(18px);
+  pointer-events: none;
+}
+.recap-hero-body { position: relative; z-index: 1; }
+.recap-hero-title { font: 800 19px/1.25 Nunito, system-ui, sans-serif; color: #fff; margin-bottom: 5px; }
+.recap-hero-sub { font: 500 13px/1.4 Nunito, system-ui, sans-serif; color: rgba(235, 248, 244, 0.72); margin-bottom: 13px; }
+
+/* Чекин настроения */
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mood-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.88);
+  font: 700 12.5px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.mood-chip:active { transform: scale(0.96); }
+.mood-chip.active {
+  border-color: rgba(255, 130, 170, 0.55);
+  background: linear-gradient(135deg, rgba(255, 95, 140, 0.22), rgba(255, 190, 120, 0.12));
+  color: #fff;
+}
+.mc-ico { font-size: 17px; flex: none; }
+.mood-reply {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 145, 180, 0.12);
+  border: 1px solid rgba(255, 155, 185, 0.28);
+  font: 600 13px/1.42 Nunito, system-ui, sans-serif;
+  color: #ffe6ee;
+  animation: hubFade 0.3s ease;
+}
+
+/* Быстрые плитки */
+.quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 13px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(20, 22, 34, 0.8);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+.quick-tile:hover { border-color: rgba(255, 210, 145, 0.38); }
+.quick-tile:active { transform: scale(0.96); }
+.qt-ico { font-size: 22px; flex: none; }
+.qt-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qt-txt b { font: 700 13px/1.2 Nunito, system-ui, sans-serif; }
+.qt-txt small { font: 500 11px "JetBrains Mono", ui-monospace, monospace; color: rgba(255, 255, 255, 0.52); }
+
+/* ---------- Кнопки и поля ввода ---------- */
+.btn-primary {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 210, 145, 0.42);
+  background: linear-gradient(135deg, rgba(255, 105, 145, 0.28), rgba(255, 195, 100, 0.2));
+  color: #fff8f0;
+  font: 800 14px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(255, 120, 145, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.btn-primary:hover { border-color: rgba(255, 228, 175, 0.72); box-shadow: 0 8px 28px rgba(255, 155, 145, 0.28); }
+.btn-primary:active { transform: scale(0.97); }
+
+.hub-input {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: 600 13.5px Nunito, system-ui, sans-serif;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.hub-input.compact { padding: 9px 12px; font-size: 12.5px; }
+.hub-input:focus { border-color: rgba(255, 200, 140, 0.55); background: rgba(255, 255, 255, 0.08); }
+.hub-input::placeholder { color: rgba(255, 255, 255, 0.36); }
+
+/* ---------- Вкладка «Карточки» ---------- */
+.chip-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+.chip-strip::-webkit-scrollbar { display: none; }
+.pill-chip {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.72);
+  font: 700 12px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.pill-chip.active {
+  border-color: rgba(255, 212, 130, 0.55);
+  background: rgba(255, 200, 115, 0.18);
+  color: #fff5de;
+}
+.love-card.embedded {
+  transform: none !important;
+  opacity: 1 !important;
+  min-height: 410px;
+  max-height: none;
+}
+.deck-nav.compact { margin-top: 2px; }
+
+/* ---------- Вкладка «Хочу» (Желания / Купоны / Свидания) ---------- */
+.seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(20, 22, 34, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.seg-btn {
+  padding: 9px 6px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font: 700 12.5px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.seg-btn.active {
+  background: linear-gradient(135deg, rgba(255, 115, 150, 0.26), rgba(255, 195, 105, 0.2));
+  color: #fff;
+}
+
+.wish-panel { text-align: center; }
+.list-block { display: flex; flex-direction: column; gap: 8px; }
+.list-head { font: 700 12px "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.5); padding-left: 4px; }
+.empty-hint { text-align: center; padding: 18px; color: rgba(255, 255, 255, 0.45); font: 500 13px Nunito, system-ui, sans-serif; }
+
+.row-between { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mini-add {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: 700 12px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+}
+.inline-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+
+.date-list { display: flex; flex-direction: column; gap: 9px; }
+.date-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.date-item:active { transform: scale(0.98); }
+.date-item.want { border-color: rgba(255, 130, 165, 0.45); background: rgba(255, 95, 140, 0.12); }
+.date-item.done { border-color: rgba(94, 240, 194, 0.38); background: rgba(64, 225, 175, 0.1); opacity: 0.82; }
+.date-ico { font-size: 20px; flex: none; }
+.date-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.date-name { font: 700 13.5px/1.25 Nunito, system-ui, sans-serif; }
+.date-desc { font: 500 11.5px/1.32 Nunito, system-ui, sans-serif; color: rgba(255, 255, 255, 0.56); }
+.date-badge {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font: 600 10.5px "JetBrains Mono", ui-monospace, monospace;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+}
+.date-item.want .date-badge { background: rgba(255, 115, 155, 0.22); color: #ffc6d8; }
+.date-item.done .date-badge { background: rgba(94, 240, 194, 0.2); color: #7ef7d0; }
+
+/* ---------- Вкладка «2026 / История» ---------- */
+.bento-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 12px 0 14px; }
+.bento-box {
+  padding: 13px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bb-val { font: 800 22px "JetBrains Mono", ui-monospace, monospace; color: #ffe09a; }
+.bb-lbl { font: 600 11.5px Nunito, system-ui, sans-serif; color: rgba(255, 255, 255, 0.62); }
+
+.timeline { position: relative; display: flex; flex-direction: column; gap: 14px; padding-left: 8px; }
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 20px; top: 10px; bottom: 10px;
+  width: 1.5px;
+  background: linear-gradient(180deg, rgba(255, 150, 180, 0.45), rgba(255, 210, 125, 0.15));
+}
+.tl-item { position: relative; display: flex; gap: 12px; align-items: flex-start; }
+.tl-dot {
+  position: relative; z-index: 1;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: rgba(26, 26, 40, 0.96);
+  border: 1px solid rgba(255, 180, 190, 0.4);
+  display: grid; place-items: center;
+  font-size: 13px; flex: none;
+}
+.tl-body { flex: 1; padding-top: 1px; }
+.tl-date { font: 600 10.5px "JetBrains Mono", ui-monospace, monospace; color: #ffd79a; letter-spacing: 0.06em; }
+.tl-title { font: 800 14.5px/1.28 Nunito, system-ui, sans-serif; color: #fff; margin: 2px 0 3px; }
+.tl-text { font: 500 12.8px/1.44 Nunito, system-ui, sans-serif; color: rgba(255, 255, 255, 0.72); }
+
+/* ---------- Вкладка «Мы» ---------- */
+.love-pulse-card { text-align: center; }
+.daily-fr {
+  text-align: center;
+  border-color: rgba(243, 200, 146, 0.3);
+  background: linear-gradient(155deg, rgba(243, 200, 146, 0.11), rgba(16, 16, 28, 0.9));
+}
+.daily-fr-main { font: 800 19px/1.3 Georgia, serif; font-style: italic; color: #fff4e4; margin: 6px 0 4px; }
+.daily-fr-pron { font: 500 11.5px "JetBrains Mono", ui-monospace, monospace; color: rgba(243, 200, 146, 0.8); margin-bottom: 6px; }
+.daily-fr-ru { font: 600 13.5px Nunito, system-ui, sans-serif; color: rgba(255, 240, 245, 0.86); }
+
+/* ---------- Нижняя стеклянная панель навигации ---------- */
+.hub-nav {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(94vw, 440px);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px;
+  border-radius: 22px;
+  background: rgba(16, 17, 26, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  z-index: 25;
+}
+.nav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: none;
+  border-radius: 15px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.54);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+.nav-tab:active { transform: scale(0.93); }
+.nav-tab.active {
+  background: linear-gradient(135deg, rgba(255, 105, 145, 0.22), rgba(255, 195, 110, 0.14));
+  color: #fff;
+}
+.nt-ico { font-size: 17px; line-height: 1.1; }
+.nt-lbl { font: 700 10px Nunito, system-ui, sans-serif; letter-spacing: 0.01em; }

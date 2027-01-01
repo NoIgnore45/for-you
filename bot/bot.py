@@ -151,15 +151,19 @@ def build_admin_home(db: LoveDB, live_url: str, tunnel_ok: bool) -> dict:
     st = db.get_stats()
     notify_on = db.get_kv("notify_all", "1") == "1"
     note = st["admin_note"]
+    lm = st.get("last_mood")
+    mood_line = f"🎭 Настроение Лизы: <b>{esc(lm['mood_label'])}</b>" + (f" ({lm['created_at'][5:16]})" if lm else "") if lm else "🎭 Настроение: пока не отмечала"
     lines = [
         "❤️ <b>Админ нашей любви</b>",
         "",
+        mood_line,
         f"🌠 Желаний: <b>{st['wishes_total']}</b>" + (f" (новых: <b>{st['wishes_new']}</b>)" if st["wishes_new"] else ""),
-        f"🎟️ Активных купонов: <b>{st['coupons_active']}</b> · выполнено: {st['coupons_done']}",
-        f"✦ Молитв Геншин: <b>{st['genshin_total']}</b> (коллекция: {st['genshin_unique']}/6)",
-        f"🥐 Любимых фраз на французском: <b>{st['french_favs']}</b>",
-        f"🤍 Передано тепла: <b>{st['hugs']}</b> · открытий: {st['visits']}",
-        f"🔗 Связь с открыткой: {'🟢 онлайн' if tunnel_ok else '🟡 локально'}",
+        f"🎟️ Купонов ждут: <b>{st['coupons_active']}</b> · выполнено: {st['coupons_done']}",
+        f"🗺️ Свиданий в плане: <b>{st['dates_want']}</b> · сбылось: {st['dates_done']}",
+        f"📖 Моментов в истории: <b>{st['memories_total']}</b>",
+        f"✦ Геншин 5★: <b>{st['genshin_unique']}/6</b> · 🥐 Франц.: <b>{st['french_favs']}</b> · 🤍 Тепла: <b>{st['hugs']}</b>",
+        f"📅 Дата начала: <code>{esc(st['start_date']) if st['start_date'] else 'не задана'}</code>",
+        f"🔗 Связь с мини-аппом: {'🟢 онлайн' if tunnel_ok else '🟡 локально'}",
     ]
     if note:
         lines.append(f"\n💌 Записка на экране Лизы:\n<i>«{esc(note)}»</i>")
@@ -169,16 +173,21 @@ def build_admin_home(db: LoveDB, live_url: str, tunnel_ok: bool) -> dict:
             {"text": f"🎟️ Купоны ({st['coupons_active']})", "callback_data": "adm:coupons"},
         ],
         [
+            {"text": f"🗺️ Свидания ({st['dates_want']})", "callback_data": "adm:dates"},
+            {"text": f"📖 История ({st['memories_total']})", "callback_data": "adm:memories"},
+        ],
+        [
             {"text": "💌 Записка Лизе", "callback_data": "adm:note"},
+            {"text": "📅 Дата начала", "callback_data": "adm:startdate"},
+        ],
+        [
             {"text": "📜 Лента действий", "callback_data": "adm:events"},
+            {"text": "🎁 Карточка Лизе", "callback_data": "adm:card"},
         ],
         [
-            {"text": "🎁 Карточка для пересылки", "callback_data": "adm:card"},
-            {"text": "🚀 Открыть апп", "web_app": {"url": live_url}},
-        ],
-        [
-            {"text": f"🔔 Все уведомления: {'ВКЛ' if notify_on else 'ТОЛЬКО ВАЖНОЕ'}", "callback_data": "adm:toggle_notify"},
-            {"text": "🔄 Обновить", "callback_data": "adm:home"},
+            {"text": "🚀 Открыть наш мир", "web_app": {"url": live_url}},
+            {"text": f"🔔 {'ВСЕ' if notify_on else 'ВАЖНОЕ'}", "callback_data": "adm:toggle_notify"},
+            {"text": "🔄", "callback_data": "adm:home"},
         ],
     ]
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
@@ -228,6 +237,39 @@ def build_coupons_view(db: LoveDB) -> dict:
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
 
 
+def build_dates_view(db: LoveDB) -> dict:
+    dates = db.list_dates()
+    st_lbl = {"want": "🔥 хочет скоро!", "idea": "⚪ идея", "done": "✅ сбылось"}
+    lines = ["🗺️ <b>Копилка свиданий</b>", ""]
+    kb = []
+    for d in dates[:12]:
+        lines.append(f"{d['icon']} <b>{esc(d['title'])}</b> — {st_lbl.get(d['status'], d['status'])}")
+        row = []
+        if d["status"] != "done":
+            row.append({"text": f"✅ Сбылось: {d['title'][:18]}", "callback_data": f"adm:ddone:{d['id']}"})
+        else:
+            row.append({"text": f"🔄 Повторить: {d['title'][:16]}", "callback_data": f"adm:dreset:{d['id']}"})
+        row.append({"text": "🗑", "callback_data": f"adm:ddel:{d['id']}"})
+        kb.append(row)
+    kb.append([{"text": "➕ Добавить идею свидания", "callback_data": "adm:dadd"}])
+    kb.append([{"text": "← Назад", "callback_data": "adm:home"}])
+    return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
+
+
+def build_memories_view(db: LoveDB) -> dict:
+    mems = db.list_memories(limit=10)
+    lines = ["📖 <b>Наша история и моменты 2026</b>", ""]
+    kb = []
+    for m in mems:
+        lines.append(f"{m['icon']} <b>[{esc(m['date_label'])}] {esc(m['title'])}</b>")
+        if m["text"]:
+            lines.append(f"   <i>{esc(m['text'][:110])}</i>")
+        kb.append([{"text": f"🗑 Удалить «{m['title'][:20]}»", "callback_data": f"adm:mdel:{m['id']}"}])
+    kb.append([{"text": "➕ Добавить момент в историю", "callback_data": "adm:madd"}])
+    kb.append([{"text": "← Назад", "callback_data": "adm:home"}])
+    return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
+
+
 def build_events_view(db: LoveDB) -> dict:
     events = db.list_events(limit=15)
     if not events:
@@ -240,8 +282,14 @@ def build_events_view(db: LoveDB) -> dict:
             et = e["event_type"]
             if et == "wish":
                 desc = f"🌠 Желание: «{esc(pl.get('text', ''))}»"
+            elif et == "mood":
+                desc = f"🎭 Настроение: {esc(pl.get('label', ''))}" + (f" ({esc(pl.get('note', ''))})" if pl.get("note") else "")
             elif et == "coupon":
                 desc = f"🎟️ Купон «{esc(pl.get('title', ''))}» → {pl.get('status', '')}"
+            elif et in ("date_add", "date_toggle"):
+                desc = f"🗺️ Свидание: «{esc(pl.get('title', ''))}»"
+            elif et == "memory_add":
+                desc = f"📖 Момент: «{esc(pl.get('title', ''))}»"
             elif et == "genshin_pull":
                 desc = f"✦ Геншин 5★: {esc(pl.get('name', ''))}"
             elif et == "french_fav":
@@ -251,7 +299,7 @@ def build_events_view(db: LoveDB) -> dict:
             elif et == "pulse":
                 desc = f"❤️ Передала тепло (всего: {pl.get('total', '')})"
             elif et == "visit":
-                desc = "✨ Открыла открытку"
+                desc = "✨ Открыла наш мир"
             else:
                 desc = f"• {esc(et)}"
             lines.append(f"<code>{ts}</code> {desc}")
@@ -455,6 +503,49 @@ class LoveAdminBot:
                 parse_mode="HTML",
             )
 
+        elif action == "dates":
+            self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
+
+        elif action == "ddone" and len(parts) > 2:
+            self.db.set_date_status(int(parts[2]), "done")
+            self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
+
+        elif action == "dreset" and len(parts) > 2:
+            self.db.set_date_status(int(parts[2]), "idea")
+            self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
+
+        elif action == "ddel" and len(parts) > 2:
+            self.db.delete_date(int(parts[2]))
+            self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
+
+        elif action == "dadd":
+            self.pending[uid] = {"mode": "add_date"}
+            self.api.call(
+                "sendMessage", chat_id=chat_id, parse_mode="HTML",
+                text="🗺️ Напиши идею свидания:\n<code>Ночной пикник | Плед, чай и звёзды</code>\n(или просто название; /cancel — отмена).",
+            )
+
+        elif action == "memories":
+            self._edit_or_send(chat_id, msg_id, build_memories_view(self.db))
+
+        elif action == "mdel" and len(parts) > 2:
+            self.db.delete_memory(int(parts[2]))
+            self._edit_or_send(chat_id, msg_id, build_memories_view(self.db))
+
+        elif action == "madd":
+            self.pending[uid] = {"mode": "add_memory"}
+            self.api.call(
+                "sendMessage", chat_id=chat_id, parse_mode="HTML",
+                text="📖 Напиши момент для нашей истории:\n<code>Июль 2026 | Наша первая прогулка | Тот самый вечер под дождём</code>\n(формат: Дата | Заголовок | Текст, или просто Заголовок | Текст; /cancel — отмена).",
+            )
+
+        elif action == "startdate":
+            self.pending[uid] = {"mode": "set_start_date"}
+            self.api.call(
+                "sendMessage", chat_id=chat_id, parse_mode="HTML",
+                text="📅 Введи дату начала ваших отношений в формате <code>ГГГГ-ММ-ДД</code> (например <code>2026-04-12</code>) — в мини-аппе сразу пойдёт живой счётчик «мы вместе»!\nОтправь <code>-</code>, чтобы скрыть счётчик.",
+            )
+
         elif action == "events":
             self._edit_or_send(chat_id, msg_id, build_events_view(self.db))
 
@@ -517,6 +608,36 @@ class LoveAdminBot:
             c = self.db.add_coupon(title, descr, icon="🎀")
             self.api.call("sendMessage", chat_id=chat_id, text=f"🎀 Купон «{c['title']}» добавлен в БД и сразу появится у Лизы!")
             self.api.call("sendMessage", chat_id=chat_id, **build_coupons_view(self.db))
+            return True
+
+        if mode == "add_date":
+            parts = [p.strip() for p in text.split("|", 1)]
+            d = self.db.add_date(parts[0], parts[1] if len(parts) > 1 else "", icon="✨", author="Кирилл", status="idea")
+            self.api.call("sendMessage", chat_id=chat_id, text=f"🗺️ Идея «{d['title']}» добавлена в копилку свиданий!")
+            self.api.call("sendMessage", chat_id=chat_id, **build_dates_view(self.db))
+            return True
+
+        if mode == "add_memory":
+            parts = [p.strip() for p in text.split("|")]
+            if len(parts) >= 3:
+                dlabel, title, body = parts[0], parts[1], parts[2]
+            elif len(parts) == 2:
+                dlabel, title, body = "2026", parts[0], parts[1]
+            else:
+                dlabel, title, body = "2026", parts[0], ""
+            m = self.db.add_memory(title, body, date_label=dlabel, icon="✨", author="Кирилл")
+            self.api.call("sendMessage", chat_id=chat_id, text=f"📖 Момент «{m['title']}» добавлен в вашу историю!")
+            self.api.call("sendMessage", chat_id=chat_id, **build_memories_view(self.db))
+            return True
+
+        if mode == "set_start_date":
+            val = "" if text.strip() == "-" else text.strip()
+            if val and (len(val) != 10 or val[4] != "-" or val[7] != "-"):
+                self.api.call("sendMessage", chat_id=chat_id, text="⚠️ Нужен формат ГГГГ-ММ-ДД, например 2026-05-14.")
+                return True
+            self.db.set_kv("start_date", val)
+            self.api.call("sendMessage", chat_id=chat_id, text=(f"📅 Дата установлена: {val} — живой счётчик включён!" if val else "📅 Дата сброшена."))
+            self.api.call("sendMessage", chat_id=chat_id, **build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
             return True
 
         return False

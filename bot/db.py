@@ -1,7 +1,13 @@
 """
 SQLite-хранилище бота «Админ нашей любви» (bot/love.db).
-Сохраняет желания Лизы (и ответы Кирилла на них), купоны (включая кастомные),
-крутки Геншина, любимые фразы на французском, обещания, счётчик тепла и ленту действий.
+Хранит всё для отношений Кирилла и Лизы:
+  • wishes   — желания Лизы + статус + ответы Кирилла
+  • coupons  — купоны желаний (базовые + кастомные от Кирилла)
+  • moods    — чекины настроения Лизы в течение дня
+  • dates    — копилка идей свиданий (с отметкой «хочу скоро» и «сбылось»)
+  • memories — таймлайн «Наша история / Итоги 2026» (от обоих)
+  • events   — полная лента действий с датой и временем
+  • kv       — настройки (записка от Кирилла, дата начала отношений, счётчик тепла, Геншин, французский)
 """
 from __future__ import annotations
 
@@ -16,6 +22,21 @@ DEFAULT_COUPONS = [
     ("movie", "🎬", "Вечер кино на твой выбор", "Выбираешь фильм и вкусняшки, а я обнимаю весь вечер"),
     ("hugs", "🤍", "Обнимашки без лимита", "Действует 24/7, без срока годности и в любом настроении"),
     ("walk", "🌙", "Свидание-сюрприз", "Прогулка, тёплый вечер и всё, что ты любишь"),
+]
+
+DEFAULT_DATES = [
+    ("🥐", "Вечер Франции дома", "Круассаны, французское кино и тёплый плед"),
+    ("✦", "Кооп-вечер в Геншине", "Погулять по Фонтейну, пофармить и поболтать обо всём"),
+    ("🌅", "Встретить закат вместе", "Горячий напиток, музыка и никуда не спешить"),
+    ("📸", "Мини-фотосессия только для нас", "Сохранить живые, настоящие кадры в нашу историю"),
+    ("🗼", "Поездка мечты вдвоём", "Однажды обязательно выпьем кофе с видом на Париж"),
+]
+
+DEFAULT_MEMORIES = [
+    ("2026", "✨", "Год, который изменил всё", "В 2026 году ты стала главным человеком, ради которого хочется улыбаться каждый день."),
+    ("2026", "💬", "Наши бесконечные разговоры", "Те самые вечера, когда время пролетает незаметно, а на душе спокойно и тепло."),
+    ("2026", "❤️", "Маленькие моменты рядом", "Твой смех, взгляд и та самая нежность, которую невозможно забыть."),
+    ("2027", "🌟", "Начало нашей новой главы", "Этот маленький мир создан, чтобы ты каждый день чувствовала, как сильно ты любима."),
 ]
 
 
@@ -61,6 +82,36 @@ class LoveDB:
                     updated_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS moods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    user_id INTEGER,
+                    user_name TEXT,
+                    mood_id TEXT NOT NULL,
+                    mood_label TEXT NOT NULL,
+                    note TEXT DEFAULT ''
+                );
+
+                CREATE TABLE IF NOT EXISTS dates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    icon TEXT NOT NULL DEFAULT '✨',
+                    title TEXT NOT NULL,
+                    descr TEXT DEFAULT '',
+                    author TEXT DEFAULT 'Кирилл',
+                    status TEXT NOT NULL DEFAULT 'idea'
+                );
+
+                CREATE TABLE IF NOT EXISTS memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    date_label TEXT NOT NULL DEFAULT '2026',
+                    icon TEXT NOT NULL DEFAULT '✨',
+                    title TEXT NOT NULL,
+                    text TEXT DEFAULT '',
+                    author TEXT DEFAULT 'Кирилл'
+                );
+
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     created_at TEXT NOT NULL,
@@ -75,15 +126,25 @@ class LoveDB:
                     v TEXT NOT NULL
                 );
             """)
-            # Инициализируем базовые купоны, если таблица пуста
-            cnt = con.execute("SELECT COUNT(*) FROM coupons").fetchone()[0]
-            if cnt == 0:
-                now = _now()
+            now = _now()
+            if con.execute("SELECT COUNT(*) FROM coupons").fetchone()[0] == 0:
                 for idx, (cid, ico, title, descr) in enumerate(DEFAULT_COUPONS):
                     con.execute(
                         "INSERT INTO coupons (id, icon, title, descr, status, is_custom, sort_order, updated_at) "
                         "VALUES (?, ?, ?, ?, 'available', 0, ?, ?)",
                         (cid, ico, title, descr, idx, now),
+                    )
+            if con.execute("SELECT COUNT(*) FROM dates").fetchone()[0] == 0:
+                for ico, title, descr in DEFAULT_DATES:
+                    con.execute(
+                        "INSERT INTO dates (created_at, icon, title, descr, author, status) VALUES (?, ?, ?, ?, 'Кирилл', 'idea')",
+                        (now, ico, title, descr),
+                    )
+            if con.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0:
+                for dlabel, ico, title, text in DEFAULT_MEMORIES:
+                    con.execute(
+                        "INSERT INTO memories (created_at, date_label, icon, title, text, author) VALUES (?, ?, ?, ?, ?, 'Кирилл')",
+                        (now, dlabel, ico, title, text),
                     )
 
     # ---------------- KV настройки ----------------
@@ -160,13 +221,9 @@ class LoveDB:
             rows = con.execute("SELECT * FROM coupons ORDER BY sort_order ASC, updated_at ASC").fetchall()
             return [
                 {
-                    "id": r["id"],
-                    "icon": r["icon"],
-                    "title": r["title"],
-                    "desc": r["descr"],
-                    "status": r["status"],
-                    "is_custom": bool(r["is_custom"]),
-                    "updated_at": r["updated_at"],
+                    "id": r["id"], "icon": r["icon"], "title": r["title"],
+                    "desc": r["descr"], "status": r["status"],
+                    "is_custom": bool(r["is_custom"]), "updated_at": r["updated_at"],
                 }
                 for r in rows
             ]
@@ -205,6 +262,101 @@ class LoveDB:
         with self._lock, self._conn() as con:
             con.execute("DELETE FROM coupons WHERE id = ?", (coupon_id,))
 
+    # ---------------- Настроение (чекин) ----------------
+
+    def add_mood(self, mood_id: str, mood_label: str, note: str = "",
+                 user_id: int | None = None, user_name: str = "Лиза") -> dict:
+        now = _now()
+        clean_note = (note or "").strip()[:240]
+        with self._lock, self._conn() as con:
+            cur = con.execute(
+                "INSERT INTO moods (created_at, user_id, user_name, mood_id, mood_label, note) VALUES (?, ?, ?, ?, ?, ?)",
+                (now, user_id, user_name or "Лиза", mood_id[:32], mood_label[:64], clean_note),
+            )
+            mid = cur.lastrowid
+        self.log_event("mood", {"id": mood_id, "label": mood_label, "note": clean_note}, user_id, user_name)
+        return {"id": mid, "created_at": now, "mood_id": mood_id, "mood_label": mood_label, "note": clean_note}
+
+    def last_mood(self) -> dict | None:
+        with self._lock, self._conn() as con:
+            r = con.execute("SELECT * FROM moods ORDER BY id DESC LIMIT 1").fetchone()
+            return dict(r) if r else None
+
+    def list_moods(self, limit: int = 10) -> list[dict]:
+        with self._lock, self._conn() as con:
+            rows = con.execute("SELECT * FROM moods ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return [dict(r) for r in rows]
+
+    # ---------------- Идеи свиданий ----------------
+
+    def list_dates(self) -> list[dict]:
+        with self._lock, self._conn() as con:
+            rows = con.execute("SELECT * FROM dates ORDER BY CASE status WHEN 'want' THEN 0 WHEN 'idea' THEN 1 ELSE 2 END, id DESC").fetchall()
+            return [
+                {
+                    "id": r["id"], "icon": r["icon"], "title": r["title"],
+                    "desc": r["descr"], "author": r["author"], "status": r["status"],
+                }
+                for r in rows
+            ]
+
+    def get_date(self, date_id: int) -> dict | None:
+        with self._lock, self._conn() as con:
+            r = con.execute("SELECT * FROM dates WHERE id = ?", (date_id,)).fetchone()
+            if not r:
+                return None
+            return {"id": r["id"], "icon": r["icon"], "title": r["title"], "desc": r["descr"], "author": r["author"], "status": r["status"]}
+
+    def add_date(self, title: str, descr: str = "", icon: str = "✨", author: str = "Лиза", status: str = "want") -> dict:
+        clean = (title or "").strip()[:100]
+        if not clean:
+            raise ValueError("Пустое название свидания")
+        now = _now()
+        with self._lock, self._conn() as con:
+            cur = con.execute(
+                "INSERT INTO dates (created_at, icon, title, descr, author, status) VALUES (?, ?, ?, ?, ?, ?)",
+                (now, icon or "✨", clean, (descr or "").strip()[:180], author or "Лиза", status),
+            )
+            did = cur.lastrowid
+        self.log_event("date_add", {"id": did, "title": clean, "author": author}, user_name=author)
+        return self.get_date(did)
+
+    def set_date_status(self, date_id: int, status: str) -> dict | None:
+        with self._lock, self._conn() as con:
+            con.execute("UPDATE dates SET status = ? WHERE id = ?", (status, date_id))
+        return self.get_date(date_id)
+
+    def delete_date(self, date_id: int) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("DELETE FROM dates WHERE id = ?", (date_id,))
+
+    # ---------------- Наша история / Моменты 2026 ----------------
+
+    def list_memories(self, limit: int = 30) -> list[dict]:
+        with self._lock, self._conn() as con:
+            rows = con.execute("SELECT * FROM memories ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_memory(self, title: str, text: str = "", date_label: str = "2026",
+                   icon: str = "✨", author: str = "Лиза") -> dict:
+        clean_title = (title or "").strip()[:100]
+        if not clean_title:
+            raise ValueError("Пустой заголовок момента")
+        now = _now()
+        with self._lock, self._conn() as con:
+            cur = con.execute(
+                "INSERT INTO memories (created_at, date_label, icon, title, text, author) VALUES (?, ?, ?, ?, ?, ?)",
+                (now, (date_label or "2026").strip()[:24], icon or "✨", clean_title, (text or "").strip()[:400], author or "Лиза"),
+            )
+            mid = cur.lastrowid
+        self.log_event("memory_add", {"id": mid, "title": clean_title, "author": author}, user_name=author)
+        with self._lock, self._conn() as con:
+            return dict(con.execute("SELECT * FROM memories WHERE id = ?", (mid,)).fetchone())
+
+    def delete_memory(self, mem_id: int) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("DELETE FROM memories WHERE id = ?", (mem_id,))
+
     # ---------------- События и состояние ----------------
 
     def log_event(self, event_type: str, payload: dict | None = None,
@@ -226,12 +378,9 @@ class LoveDB:
                 except json.JSONDecodeError:
                     pl = {}
                 out.append({
-                    "id": r["id"],
-                    "created_at": r["created_at"],
-                    "user_id": r["user_id"],
-                    "user_name": r["user_name"],
-                    "event_type": r["event_type"],
-                    "payload": pl,
+                    "id": r["id"], "created_at": r["created_at"],
+                    "user_id": r["user_id"], "user_name": r["user_name"],
+                    "event_type": r["event_type"], "payload": pl,
                 })
             return out
 
@@ -271,19 +420,21 @@ class LoveDB:
         return total
 
     def get_public_state(self) -> dict:
-        """Состояние, которое подгружает мини-апп Лизы при открытии."""
+        """Полное состояние нашего мира для мини-аппа Лизы."""
+        lm = self.last_mood()
         return {
             "admin_note": self.get_kv("admin_note", ""),
+            "start_date": self.get_kv("start_date", ""),
             "coupons": self.list_coupons(),
+            "dates": self.list_dates(),
+            "memories": self.list_memories(limit=30),
+            "last_mood": lm,
             "wishes": [
                 {
-                    "id": w["id"],
-                    "text": w["text"],
-                    "status": w["status"],
-                    "admin_reply": w["admin_reply"],
-                    "created_at": w["created_at"],
+                    "id": w["id"], "text": w["text"], "status": w["status"],
+                    "admin_reply": w["admin_reply"], "created_at": w["created_at"],
                 }
-                for w in self.list_wishes(limit=12)
+                for w in self.list_wishes(limit=20)
             ],
             "hugs": int(self.get_kv("hugs", "0") or 0),
             "promises": self.get_json("promises", {}),
@@ -299,6 +450,9 @@ class LoveDB:
             wishes_new = con.execute("SELECT COUNT(*) FROM wishes WHERE status = 'new'").fetchone()[0]
             coupons_active = con.execute("SELECT COUNT(*) FROM coupons WHERE status = 'active'").fetchone()[0]
             coupons_done = con.execute("SELECT COUNT(*) FROM coupons WHERE status = 'done'").fetchone()[0]
+            dates_want = con.execute("SELECT COUNT(*) FROM dates WHERE status = 'want'").fetchone()[0]
+            dates_done = con.execute("SELECT COUNT(*) FROM dates WHERE status = 'done'").fetchone()[0]
+            memories_total = con.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
             visits = con.execute("SELECT COUNT(*) FROM events WHERE event_type = 'visit'").fetchone()[0]
             events_total = con.execute("SELECT COUNT(*) FROM events").fetchone()[0]
         return {
@@ -308,6 +462,11 @@ class LoveDB:
             "wishes_new": wishes_new,
             "coupons_active": coupons_active,
             "coupons_done": coupons_done,
+            "dates_want": dates_want,
+            "dates_done": dates_done,
+            "memories_total": memories_total,
+            "last_mood": self.last_mood(),
+            "start_date": self.get_kv("start_date", ""),
             "hugs": int(self.get_kv("hugs", "0") or 0),
             "genshin_total": int(self.get_kv("genshin_total", "0") or 0),
             "genshin_unique": len(self.get_json("genshin_pulled", [])),

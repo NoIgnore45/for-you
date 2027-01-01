@@ -86,15 +86,30 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.assertEqual(favs, [0])
         self.assertEqual(self.db.add_hug(2, 101, "Лиза"), 2)
 
+        # Новые сущности Хаба: настроение, свидания, моменты, дата начала
+        m = self.db.add_mood("miss", "🥺 Скучаю по тебе", "приезжай скорее", 101, "Лиза")
+        self.assertEqual(m["mood_id"], "miss")
+        d = self.db.add_date("Пикник в парке", "С круассанами", "🥐", "Лиза", "want")
+        self.db.set_date_status(d["id"], "done")
+        mem = self.db.add_memory("Первый снег 2026", "Было волшебно", "Ноябрь 2026", "❄️", "Лиза")
+        self.assertEqual(mem["title"], "Первый снег 2026")
+        self.db.set_kv("start_date", "2026-04-12")
+
         st = self.db.get_public_state()
         self.assertEqual(st["hugs"], 2)
+        self.assertEqual(st["start_date"], "2026-04-12")
+        self.assertEqual(st["last_mood"]["mood_id"], "miss")
         self.assertEqual(st["wishes"][0]["admin_reply"], "Полетим обязательно!")
         self.assertTrue(any(c["title"] == "Массаж" and c["status"] == "active" for c in st["coupons"]))
+        self.assertTrue(any(x["title"] == "Пикник в парке" and x["status"] == "done" for x in st["dates"]))
+        self.assertTrue(any(x["title"] == "Первый снег 2026" for x in st["memories"]))
 
         # Проверяем вьюхи админки без ошибок
         self.assertIn("Админ нашей любви", bot.build_admin_home(self.db, "https://x", True)["text"])
         self.assertIn("круассан", bot.build_wishes_view(self.db)["text"])
         self.assertIn("Массаж", bot.build_coupons_view(self.db)["text"])
+        self.assertIn("Пикник", bot.build_dates_view(self.db)["text"])
+        self.assertIn("Первый снег 2026", bot.build_memories_view(self.db)["text"])
         self.assertIn("Фонтейн", bot.build_events_view(self.db)["text"])
 
     def test_http_api_and_notifications(self):

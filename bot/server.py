@@ -141,6 +141,53 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                 on_notify(f"🌟 <b>{uname} зажгла все звёзды обещаний!</b>", None)
             return {"ok": True, "promises": promises, "state": db.get_public_state()}
 
+        if ev == "mood":
+            mid = str(payload.get("id") or "custom")
+            label = str(payload.get("label") or "").strip()
+            note = str(payload.get("note") or "").strip()
+            if not label:
+                return {"ok": False, "error": "empty_mood"}
+            m = db.add_mood(mid, label, note, uid, uname)
+            extra = f"\n«{_esc(note)}»" if note else ""
+            kb = {"inline_keyboard": [[{"text": "💌 Написать записку в апп", "callback_data": "adm:note"}]]}
+            on_notify(f"🎭 <b>Настроение {uname}:</b> {label}{extra}", kb)
+            return {"ok": True, "mood": m, "state": db.get_public_state()}
+
+        if ev == "date_toggle":
+            did = int(payload.get("id") or 0)
+            d = db.get_date(did)
+            if not d:
+                return {"ok": False, "error": "unknown_date"}
+            if d["status"] == "done":
+                return {"ok": True, "date": d, "state": db.get_public_state()}
+            new_st = "want" if d["status"] == "idea" else "idea"
+            updated = db.set_date_status(did, new_st)
+            db.log_event("date_toggle", {"id": did, "title": d["title"], "status": new_st}, uid, uname)
+            if new_st == "want":
+                kb = {"inline_keyboard": [[{"text": "✅ Сбылось!", "callback_data": f"adm:ddone:{did}"}]]}
+                on_notify(f"🗺️ <b>{uname} хочет свидание:</b>\n{d['icon']} <b>{_esc(d['title'])}</b>", kb)
+            return {"ok": True, "date": updated, "state": db.get_public_state()}
+
+        if ev == "date_add":
+            title = str(payload.get("title") or "").strip()
+            descr = str(payload.get("desc") or "").strip()
+            if not title:
+                return {"ok": False, "error": "empty_date"}
+            d = db.add_date(title, descr, icon="💞", author=uname, status="want")
+            kb = {"inline_keyboard": [[{"text": "✅ Сбылось!", "callback_data": f"adm:ddone:{d['id']}"}]]}
+            on_notify(f"🗺️ <b>{uname} добавила идею свидания!</b>\n💞 <b>{_esc(d['title'])}</b>" + (f"\n{_esc(descr)}" if descr else ""), kb)
+            return {"ok": True, "date": d, "state": db.get_public_state()}
+
+        if ev == "memory_add":
+            title = str(payload.get("title") or "").strip()
+            text = str(payload.get("text") or "").strip()
+            dlabel = str(payload.get("date_label") or "2027").strip()
+            if not title:
+                return {"ok": False, "error": "empty_memory"}
+            mem = db.add_memory(title, text, date_label=dlabel, icon="✨", author=uname)
+            on_notify(f"📖 <b>{uname} добавила момент в нашу историю!</b>\n✨ <b>{_esc(mem['title'])}</b>" + (f"\n{_esc(text)}" if text else ""), None)
+            return {"ok": True, "memory": mem, "state": db.get_public_state()}
+
         if ev == "pulse":
             total = db.add_hug(1, uid, uname)
             now = time.monotonic()
