@@ -117,17 +117,24 @@ class TelegramAPI:
     def __init__(self, token: str):
         self.base = f"https://api.telegram.org/bot{token}/"
 
-    def call(self, method: str, timeout: float = 70, **params):
+    def call(self, method: str, timeout: float = 70, retries: int = 4, **params):
         req = urllib.request.Request(
             self.base + method,
             data=json.dumps(params).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.load(resp)
-        except urllib.error.HTTPError as e:
-            data = json.loads(e.read().decode("utf-8") or "{}")
+        for attempt in range(retries):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.load(resp)
+                break
+            except urllib.error.HTTPError as e:
+                data = json.loads(e.read().decode("utf-8") or "{}")
+                break
+            except OSError:  # обрыв соединения / таймаут — пробуем ещё
+                if attempt == retries - 1:
+                    raise
+                time.sleep(1.5 * (attempt + 1))
         if not data.get("ok"):
             raise RuntimeError(f"{method}: {data.get('description', 'unknown error')}")
         return data["result"]
@@ -156,8 +163,14 @@ def setup(api: TelegramAPI, cfg: Config) -> dict:
     if not me.get("supports_inline_queries"):
         print("⚠️  Inline-режим выключен! В @BotFather: /setinline → выбери бота → введи подсказку.")
     api.call("deleteWebhook")
-    api.call("setChatMenuButton", menu_button={"type": "web_app", "text": "для тебя", "web_app": {"url": cfg.app_url}})
-    api.call("setMyCommands", commands=[{"command": "start", "description": "открыть открытку"}])
+    for method, params in (
+        ("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "для тебя", "web_app": {"url": cfg.app_url}}}),
+        ("setMyCommands", {"commands": [{"command": "start", "description": "открыть открытку"}]}),
+    ):
+        try:
+            api.call(method, **params)
+        except Exception as e:  # не критично
+            print(f"⚠️  {method}: {e}")
     print(f"💌 В чате с Лизой напиши: @{me['username']}   (Ctrl+C — остановить)")
     return me
 
