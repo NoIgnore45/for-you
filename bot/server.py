@@ -208,7 +208,24 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
             if other_chat:
                 extra = f": «{_esc(caption)}»" if caption else ""
                 notify(f"🎨 <b>{uname}</b> оставил(а) рисунок на вашем экране{extra}", None, other_chat)
-            return {"ok": True, "doodle": {"id": d["id"]}, "state": db.get_public_state(role)}
+            return {"ok": True, "doodle": {"id": d["id"]}, "state": decorate_state(db.get_public_state(role))}
+
+        if ev == "doodle_update":
+            did = int(payload.get("id") or 0)
+            img = str(payload.get("image") or "")
+            cap = payload.get("caption")
+            if not did:
+                return {"ok": False, "error": "bad_doodle_id"}
+            d = db.update_doodle(did, img, cap if cap is not None else None)
+            if not d:
+                return {"ok": False, "error": "unknown_doodle"}
+            return {"ok": True, "doodle": {"id": d["id"]}, "state": decorate_state(db.get_public_state(role))}
+
+        if ev == "doodle_delete":
+            did = int(payload.get("id") or 0)
+            if did:
+                db.delete_doodle(did)
+            return {"ok": True, "state": decorate_state(db.get_public_state(role))}
 
         if ev == "decision":
             title = str(payload.get("title") or "").strip()[:120]
@@ -399,6 +416,23 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
             on_send_audio(int(target_chat), fpath, tr["title"], tr["artist"])
             return {"ok": True}
 
+        if ev == "track_send_direct_tg":
+            audio_url = str(payload.get("audio_url") or "").strip()
+            title = str(payload.get("title") or "Трек").strip()[:120]
+            artist = str(payload.get("artist") or "").strip()[:100]
+            if not audio_url.startswith(("http://", "https://", "vk://")):
+                return {"ok": False, "error": "bad_track"}
+            target_chat = uid or (admin_id if role == "kirill" else (int(db.get_kv("liza_id", "0")) if db.get_kv("liza_id", "").isdigit() else None))
+            if not target_chat or not on_send_audio:
+                return {"ok": False, "error": "no_chat"}
+            h = hashlib.sha1(audio_url.encode("utf-8")).hexdigest()[:12]
+            ext = ".m4a" if ".m4a" in audio_url.lower() else ".mp3"
+            dest = MUSIC_DIR / f"direct_{h}{ext}"
+            if not (dest.is_file() and dest.stat().st_size > 2048):
+                dest = music_api.download_audio_to_file(audio_url, dest, vk_cfg=vk_settings)
+            on_send_audio(int(target_chat), dest, title, artist)
+            return {"ok": True}
+
         if ev == "ai_clear":
             db.clear_ai_messages(role)
             return {"ok": True, "state": decorate_state(db.get_public_state(role))}
@@ -555,14 +589,56 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                     self._send_json({"ok": False, "error": str(e)}, 500)
                 return
 
+            if parsed.path == "/api/music/lyrics":
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                artist = (qs.get("artist", [""])[0]).strip()
+                title = (qs.get("title", [""])[0]).strip()
+                dur_s = (qs.get("duration", ["0"])[0]).strip()
+                dur = int(dur_s) if dur_s.isdigit() else 0
+                try:
+                    res = music_api.fetch_lyrics(artist, title, duration=dur)
+                    self._send_json({"ok": True, **res})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if parsed.path == "/api/music/direct-download":
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                audio_url = (qs.get("url", [""])[0]).strip()
+                artist = (qs.get("artist", [""])[0]).strip()
+                title = (qs.get("title", ["Трек"])[0]).strip() or "Трек"
+                if not audio_url.startswith(("http://", "https://", "vk://")):
+                    self._send_json({"ok": False, "error": "bad_url"}, 400)
+                    return
+                try:
+                    h = hashlib.sha1(audio_url.encode("utf-8")).hexdigest()[:12]
+                    ext = ".m4a" if ".m4a" in audio_url.lower() else ".mp3"
+                    dest = MUSIC_DIR / f"direct_{h}{ext}"
+                    if not (dest.is_file() and dest.stat().st_size > 2048):
+                        dest = music_api.download_audio_to_file(audio_url, dest, vk_cfg=vk_settings)
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 502)
+                    return
+                self._send_audio_file(dest, is_dl=True, artist=artist, title=title)
+                return
+
             if parsed.path.startswith("/api/music/vk-preview/"):
                 ok, _, _ = check_auth(req_key, init_data, role_hint)
                 if not ok:
                     self._send_json({"ok": False, "error": "access_denied"}, 403)
                     return
                 vk_id = parsed.path.rsplit("/", 1)[-1]
+                is_dl = (qs.get("dl", [""])[0] == "1")
                 force_proxy = (qs.get("proxy", [""])[0] == "1")
-                if not force_proxy:
+                artist = (qs.get("artist", [""])[0]).strip()
+                title = (qs.get("title", ["Трек"])[0]).strip()
+                if not is_dl and not force_proxy:
                     try:
                         direct_url, _ = music_api.resolve_vk_audio_url(vk_id, vk_settings)
                         if direct_url.startswith(("http://", "https://")) and ".m3u8" not in direct_url.lower():
@@ -577,7 +653,7 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                 except Exception as e:
                     self._send_json({"ok": False, "error": str(e)}, 502)
                     return
-                self._send_audio_file(dest, is_dl=False)
+                self._send_audio_file(dest, is_dl=is_dl, artist=artist, title=title)
                 return
 
             if parsed.path.startswith(("/api/music/stream/", "/api/music/download/")):

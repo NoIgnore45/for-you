@@ -222,11 +222,26 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.assertEqual(d_kirill["other_answer"], "Улететь в Париж")
         self.assertEqual(d_kirill["my_answer"], "Готовить завтрак вместе")
 
-        # Общий холст (рисунки)
+        # Общий холст (рисунки: добавление, редактирование, удаление)
         png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+        png2 = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\nedited").decode("ascii")
         dod = self.db.add_doodle("liza", "Лиза", png, "сердечко")
         self.assertEqual(dod["caption"], "сердечко")
         self.assertEqual(len(self.db.list_doodles()), 1)
+        upd = self.db.update_doodle(dod["id"], png2, "обновлённое сердечко")
+        self.assertEqual(upd["caption"], "обновлённое сердечко")
+        self.assertEqual(upd["image_data"], png2)
+        self.db.delete_doodle(dod["id"])
+        self.assertEqual(len(self.db.list_doodles()), 0)
+
+    def test_lrc_lyrics_parser(self):
+        lrc = "[00:19.49]Затянись мною в последний раз\n[00:21.86][01:05.5]Повторяющаяся строка\n[ti:Название]"
+        parsed = music_api.parse_lrc(lrc)
+        self.assertEqual(len(parsed), 3)
+        self.assertEqual(parsed[0]["t"], 19.49)
+        self.assertEqual(parsed[0]["text"], "Затянись мною в последний раз")
+        self.assertEqual(parsed[1]["t"], 21.86)
+        self.assertEqual(parsed[2]["t"], 65.5)
 
     def test_db_wishes_coupons_genshin_french_and_admin_views(self):
         w = self.db.add_wish("Хочу круассан в Париже", 101, "Лиза")

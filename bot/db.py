@@ -339,6 +339,28 @@ class LoveDB:
             rows = con.execute("SELECT * FROM doodles ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
             return [dict(r) for r in rows]
 
+    def update_doodle(self, doodle_id: int, image_data: str = "", caption: str | None = None) -> dict | None:
+        with self._lock, self._conn() as con:
+            row = con.execute("SELECT * FROM doodles WHERE id = ?", (doodle_id,)).fetchone()
+            if not row:
+                return None
+            new_img = row["image_data"]
+            if image_data:
+                if not image_data.startswith("data:image/png;base64,") or len(image_data) > 180000:
+                    raise ValueError("Некорректный рисунок")
+                new_img = image_data
+            new_cap = row["caption"] if caption is None else (caption or "").strip()[:100]
+            con.execute(
+                "UPDATE doodles SET image_data = ?, caption = ?, created_at = ? WHERE id = ?",
+                (new_img, new_cap, _now(), doodle_id),
+            )
+            updated = con.execute("SELECT * FROM doodles WHERE id = ?", (doodle_id,)).fetchone()
+            return dict(updated) if updated else None
+
+    def delete_doodle(self, doodle_id: int) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("DELETE FROM doodles WHERE id = ?", (doodle_id,))
+
     # ---------------- Желания ----------------
 
     def add_wish(self, text: str, user_id: int | None = None, user_name: str = "Лиза") -> dict:

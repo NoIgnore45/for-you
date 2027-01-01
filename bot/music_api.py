@@ -400,6 +400,89 @@ def safe_filename(artist: str, title: str, ext: str = ".mp3") -> str:
     return clean + ext
 
 
+# ---------------- Синхронизированные тексты песен (LRCLIB + LRC-парсер) ----------------
+
+_LRC_TIME_RE = re.compile(r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]")
+
+
+def parse_lrc(lrc_text: str) -> list[dict]:
+    """Парсит LRC-текст с таймкодами '[01:23.45] строка' в отсортированный список {t, text}."""
+    lines = []
+    for raw in (lrc_text or "").splitlines():
+        times = list(_LRC_TIME_RE.finditer(raw))
+        if not times:
+            continue
+        text = _LRC_TIME_RE.sub("", raw).strip()
+        if not text:
+            continue
+        for m in times:
+            mins = int(m.group(1))
+            secs = int(m.group(2))
+            frac = m.group(3) or "0"
+            ms = int(frac.ljust(3, "0")[:3])
+            t = round(mins * 60 + secs + ms / 1000.0, 2)
+            lines.append({"t": t, "text": text})
+    lines.sort(key=lambda x: x["t"])
+    return lines
+
+
+def _clean_music_label(s: str) -> str:
+    s = re.sub(r"\s*[\(\[](?:feat\.?|ft\.?|remix|prod\.?|official|audio|video|slowed|sped up)[^\)\]]*[\)\]]", "", s or "", flags=re.I)
+    s = re.sub(r"\s+(?:feat\.?|ft\.?)\s+.*$", "", s, flags=re.I)
+    return s.strip()
+
+
+def fetch_lyrics(artist: str, title: str, duration: int = 0) -> dict:
+    """Подтягивает синхронизированный (по времени) или обычный текст песни через LRCLIB."""
+    a_raw = (artist or "").strip()
+    t_raw = (title or "").strip()
+    if not t_raw:
+        return {"synced": [], "plain": ""}
+
+    a_clean = _clean_music_label(a_raw)
+    t_clean = _clean_music_label(t_raw)
+
+    # 1. Точный запрос (оригинал и очищенный от feat./remix)
+    for art, trk in ((a_raw, t_raw), (a_clean, t_clean)):
+        if not art or not trk:
+            continue
+        try:
+            params = {"artist_name": art, "track_name": trk}
+            if duration and int(duration) > 10:
+                params["duration"] = int(duration)
+            url = f"https://lrclib.net/api/get?{urllib.parse.urlencode(params)}"
+            d = _http_get_json(url, timeout=6)
+            if isinstance(d, dict) and (d.get("syncedLyrics") or d.get("plainLyrics")):
+                return {
+                    "synced": parse_lrc(d.get("syncedLyrics") or ""),
+                    "plain": (d.get("plainLyrics") or "").strip(),
+                }
+        except Exception:
+            pass
+
+    # 2. Нечёткий поиск через /api/search
+    try:
+        q = f"{a_clean} {t_clean}".strip() or t_raw
+        url = f"https://lrclib.net/api/search?{urllib.parse.urlencode({'q': q})}"
+        arr = _http_get_json(url, timeout=7)
+        if isinstance(arr, list) and arr:
+            # Предпочитаем запись с syncedLyrics и близкой длительностью
+            def score(item):
+                has_sync = 100 if item.get("syncedLyrics") else 0
+                has_plain = 20 if item.get("plainLyrics") else 0
+                dur_diff = abs(int(item.get("duration") or 0) - int(duration or 0)) if duration else 0
+                return has_sync + has_plain - min(dur_diff, 60)
+            best = max(arr[:8], key=score)
+            return {
+                "synced": parse_lrc(best.get("syncedLyrics") or ""),
+                "plain": (best.get("plainLyrics") or "").strip(),
+            }
+    except Exception:
+        pass
+
+    return {"synced": [], "plain": ""}
+
+
 def translate_text(text: str, direction: str = "ru-fr") -> dict:
     clean = (text or "").strip()[:450]
     if not clean:

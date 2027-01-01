@@ -73,6 +73,28 @@
     return `${apiBase}/api/music/vk-preview/${encodeURIComponent(vkId)}?${authQuery()}`;
   }
 
+  function directDownloadUrl(item) {
+    if (!apiBase || !item || !item.audio_url) return '';
+    const extra = {
+      url: item.audio_url,
+      artist: item.artist || '',
+      title: item.title || 'Трек',
+    };
+    return `${apiBase}/api/music/direct-download?${authQuery(extra)}`;
+  }
+
+  async function fetchLyrics(artist, title, duration) {
+    if (!apiBase || !title) return { ok: false, synced: [], plain: '' };
+    try {
+      const extra = { artist: artist || '', title: title || '' };
+      if (duration) extra.duration = String(Math.round(duration));
+      const resp = await fetch(`${apiBase}/api/music/lyrics?${authQuery(extra)}`, { headers: buildHeaders() });
+      return await resp.json();
+    } catch (e) {
+      return { ok: false, synced: [], plain: '' };
+    }
+  }
+
   async function searchMusic(q, src) {
     if (!apiBase || !q) return { ok: false, items: [] };
     try {
@@ -214,9 +236,11 @@
     avatarUrl,
     trackStreamUrl,
     trackDownloadUrl,
+    directDownloadUrl,
     vkPreviewUrl,
     searchMusic,
     getMusicRecs,
+    fetchLyrics,
     translate,
     askAi,
     fetchState,

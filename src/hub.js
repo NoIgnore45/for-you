@@ -26,6 +26,7 @@
   const ST_DAILY = 'liza_daily_v1';
   const ST_RESIN = 'liza_resin_v1';
   const ST_PITY = 'liza_pity_v1';
+  const ST_VOL = 'liza_vol_v1';
 
   let activeApplier = null;
 
@@ -41,6 +42,10 @@
     shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
@@ -140,6 +145,7 @@
     const contentEl = document.getElementById('hub-content');
     const navEl = document.getElementById('hub-nav');
     const miniPlayerEl = document.getElementById('mini-player');
+    const trackSheetEl = document.getElementById('track-sheet');
     const audioEl = document.getElementById('global-audio');
     const recapPill = document.getElementById('hub-recap-pill');
     const brandBtn = document.getElementById('hub-brand-btn');
@@ -155,7 +161,7 @@
     const rawInitTab = params.get('tab') || 'home';
     const initTab = rawInitTab === 'cozy' ? 'tools' : rawInitTab;
     const initSub = params.get('sub') || 'wishes';
-    const initToolSub = params.get('tool') || (rawInitTab === 'cozy' ? 'focus' : 'french');
+    const initToolSub = params.get('tool') || 'french';
     const dk = todayKey();
     const todayQuestion = getDailyQuestion(CFG.dailyQuestions);
     const fortunesList = CFG.fortunes || [];
@@ -165,12 +171,14 @@
     const TABS = ['home', 'music', 'tools', 'plans', 'together'];
     const savedResin = readStore(ST_RESIN, { val: 80, at: Date.now() });
     const savedPity = readStore(ST_PITY, { primos: 3200, fates: 5, pity: 35, guaranteed: false });
+    const savedVol = Number(readStore(ST_VOL, 0.85));
+    const initVol = Number.isFinite(savedVol) ? Math.max(0, Math.min(1, savedVol)) : 0.85;
 
     const state = {
       role: (accessInfo && accessInfo.role) || 'liza',
       tab: TABS.includes(initTab) ? initTab : 'home',
       planSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
-      toolSub: ['ai', 'french', 'genshin', 'focus'].includes(initToolSub) ? initToolSub : 'french',
+      toolSub: ['french', 'genshin'].includes(initToolSub) ? initToolSub : 'french',
       navDir: 'none',
       animateEntry: true,
       animateSub: false,
@@ -186,7 +194,7 @@
       coinPrevDeg: 0,
       coinDeg: 0,
       coinResult: '',
-      // Музыка
+      // Музыка + полноэкранный плеер + громкость + живой текст
       tracks: [],
       vkMusicConfigured: false,
       musicQuery: '',
@@ -198,22 +206,24 @@
       musicTitleDraft: '',
       musicArtistDraft: '',
       musicToast: '',
-      nowPlaying: null, // { id?, title, artist, cover_url, srcUrl, triedProxy? }
+      nowPlaying: null, // { id?, title, artist, cover_url, srcUrl, rawAudioUrl, duration, is_full, source, triedProxy? }
+      sheetOpen: false,
+      miniVolOpen: false,
+      volume: initVol,
+      prevVolume: initVol > 0 ? initVol : 0.8,
       isPlaying: false,
       audioLoading: false,
       audioCurrent: 0,
       audioDuration: 0,
-      // Инструменты (Переводчик, ИИ, Геншин, Помодоро)
+      lyricsLoading: false,
+      lyricsSynced: [],
+      lyricsPlain: '',
+      lyricsActiveIdx: -1,
+      // Инструменты (Переводчик, Геншин)
       trDir: 'ru-fr',
       trDraft: '',
       trResult: null,
       trBusy: false,
-      aiConfigured: false,
-      aiMode: 'french',
-      aiDraft: '',
-      aiBusy: false,
-      aiError: '',
-      aiMessages: [],
       resinVal: savedResin.val,
       resinAt: savedResin.at,
       resinInput: String(savedResin.val),
@@ -221,10 +231,6 @@
       pityFates: String(savedPity.fates),
       pityCur: String(savedPity.pity),
       pityGuar: Boolean(savedPity.guaranteed),
-      pomoTotal: 25 * 60,
-      pomoLeft: 25 * 60,
-      pomoRunning: false,
-      pomoDone: false,
       adminNote: '',
       noteEditOpen: false,
       noteDraft: '',
@@ -239,6 +245,8 @@
       doodles: readStore(ST_DOODLES, []),
       doodleCaption: '',
       doodleColor: '#f3efe8',
+      editingDoodleId: null,
+      editingDoodleBase: '',
       wishes: readStore(ST_WISHES, []),
       wishDraft: '',
       wishSent: false,
@@ -305,8 +313,6 @@
       if (Array.isArray(st.doodles)) { state.doodles = st.doodles; writeStore(ST_DOODLES, st.doodles); }
       if (Array.isArray(st.tracks)) state.tracks = st.tracks;
       if (typeof st.vk_music_configured === 'boolean') state.vkMusicConfigured = st.vk_music_configured;
-      if (typeof st.ai_configured === 'boolean') state.aiConfigured = st.ai_configured;
-      if (Array.isArray(st.ai_messages)) state.aiMessages = st.ai_messages;
       if (Array.isArray(st.wishes)) { state.wishes = st.wishes; writeStore(ST_WISHES, st.wishes); }
       if (Array.isArray(st.coupons) && st.coupons.length) { state.coupons = st.coupons; writeStore(ST_COUPONS, st.coupons); }
       if (Array.isArray(st.dates) && st.dates.length) { state.dates = st.dates; writeStore(ST_DATES, st.dates); }
@@ -693,11 +699,13 @@
       const palette = ['#f3efe8', '#d6b889', '#d47488', '#7ec4a8', '#8cb4e8'];
       return `
         <section class="${sectionCls()}">
-          <!-- Общий холст для рисунков -->
+          <!-- Общий холст для рисунков (поддерживает редактирование уже сохранённых) -->
           <div class="card">
             <div class="card-head-row">
-              <span class="label accent">Общий холст</span>
-              <span class="hint-sm">нарисуй что-нибудь друг другу</span>
+              <span class="label accent">${state.editingDoodleId ? 'Редактирование рисунка' : 'Общий холст'}</span>
+              ${state.editingDoodleId
+                ? `<button type="button" class="link-btn" data-hub="doodle-cancel-edit">отмена</button>`
+                : `<span class="hint-sm">нарисуй что-нибудь друг другу</span>`}
             </div>
             <div class="sketch-wrap">
               <canvas id="sketch-canvas" class="sketch-canvas" width="600" height="340"></canvas>
@@ -715,18 +723,27 @@
             </div>
             <div class="stack-sm">
               <input type="text" class="field subtle" data-bind="doodleCaption" maxlength="80" placeholder="подпись к рисунку (необязательно)…" value="${esc(state.doodleCaption)}">
-              <button type="button" class="btn-accent" data-hub="sketch-save">Оставить на экране</button>
+              <button type="button" class="btn-accent" data-hub="sketch-save">${state.editingDoodleId ? 'Сохранить изменения' : 'Оставить на экране'}</button>
             </div>
           </div>
 
           ${state.doodles.length ? `
             <div class="card">
-              <span class="label">Галерея рисунков</span>
+              <div class="card-head-row">
+                <span class="label">Галерея рисунков</span>
+                <span class="mono-dim">${state.doodles.length}</span>
+              </div>
               <div class="doodle-strip">
                 ${state.doodles.map((d) => `
-                  <div class="doodle-card">
+                  <div class="doodle-card${state.editingDoodleId === d.id ? ' editing' : ''}">
                     <img src="${d.image_data}" alt="Рисунок">
-                    <div class="dc-cap"><b>${esc(d.author)}</b>${d.caption ? ` · ${esc(d.caption)}` : ''}</div>
+                    <div class="dc-foot">
+                      <div class="dc-cap"><b>${esc(d.author)}</b>${d.caption ? ` · ${esc(d.caption)}` : ''}</div>
+                      <div class="dc-acts">
+                        <button type="button" class="dc-btn" data-hub="doodle-edit" data-id="${d.id}" title="Редактировать" aria-label="Редактировать">${ICO.edit}</button>
+                        <button type="button" class="dc-btn del" data-hub="doodle-delete" data-id="${d.id}" title="Удалить" aria-label="Удалить">${ICO.trash}</button>
+                      </div>
+                    </div>
                   </div>
                 `).join('')}
               </div>
@@ -755,6 +772,26 @@
                   ${m.text ? `<p class="ch-text">${esc(m.text)}</p>` : ''}
                 </div>
               `).join('')}
+            </div>
+          </div>
+
+          <!-- Наши аватарки -->
+          <div class="card">
+            <span class="label">Наши аватарки</span>
+            <p class="muted-p">Показываются на экране приветствия и в статусе.</p>
+            <div class="av-upload-row">
+              <label class="av-upload-btn">
+                ${avatarHtml('kirill', 'av-sm')}
+                <span>${esc(CFG.names.kirill)}</span>
+                <span class="av-up-ico">${ICO.camera}</span>
+                <input type="file" accept="image/*" hidden data-avatar-role="kirill">
+              </label>
+              <label class="av-upload-btn">
+                ${avatarHtml('liza', 'av-sm')}
+                <span>${esc(CFG.names.liza)}</span>
+                <span class="av-up-ico">${ICO.camera}</span>
+                <input type="file" accept="image/*" hidden data-avatar-role="liza">
+              </label>
             </div>
           </div>
         </section>
@@ -803,25 +840,30 @@
             ${state.musicResults.length ? `
               <div class="track-list">
                 ${state.musicResults.map((r, i) => {
-                  const playingThis = state.nowPlaying && state.nowPlaying.srcUrl === r.audio_url && state.isPlaying;
+                  const playingThis = state.nowPlaying && state.nowPlaying.rawAudioUrl === r.audio_url && state.isPlaying;
+                  const dlUrl = Api && Api.directDownloadUrl ? Api.directDownloadUrl(r) : '';
                   return `
-                    <div class="track-item">
+                    <div class="track-item${playingThis ? ' active' : ''}">
                       <button type="button" class="track-cover" data-hub="music-preview" data-idx="${i}" aria-label="Слушать">
                         ${r.cover_url ? `<img src="${esc(r.cover_url)}" alt="">` : `<span class="tc-ico">${ICO.music}</span>`}
                         <span class="tc-play">${playingThis ? ICO.pause : ICO.play}</span>
                       </button>
-                      <div class="track-meta">
+                      <button type="button" class="track-meta track-open-btn" data-hub="music-open-res" data-idx="${i}">
                         <div class="tm-title">${esc(r.title)}</div>
-                        <div class="tm-sub">${esc(r.artist || r.source)} · <span class="badge-sm${r.is_full ? ' full' : ''}">${r.is_full ? 'полная' : '30 сек'}</span></div>
+                        <div class="tm-sub">${esc(r.artist || r.source)}${r.duration ? ` · ${fmtDur(r.duration)}` : ''} · <span class="badge-sm${r.is_full ? ' full' : ''}">${r.is_full ? 'полная' : '30 сек'}</span></div>
+                      </button>
+                      <div class="track-btns">
+                        ${dlUrl ? `<a class="icon-btn" href="${esc(dlUrl)}" download title="Скачать напрямую" aria-label="Скачать">${ICO.download}</a>` : ''}
+                        <button type="button" class="icon-btn" data-hub="music-send-direct" data-idx="${i}" title="Отправить в Telegram" aria-label="В Telegram">${ICO.send}</button>
+                        <button type="button" class="icon-btn accent" data-hub="music-add-res" data-idx="${i}" title="В плейлист" aria-label="В плейлист">${ICO.plus}</button>
                       </div>
-                      <button type="button" class="pill-act" data-hub="music-add-res" data-idx="${i}">+ В плейлист</button>
                     </div>
                   `;
                 }).join('')}
               </div>
             ` : ''}
             ${state.musicToast ? `<div class="soft-toast">${esc(state.musicToast)}</div>` : ''}
-            <p class="hint-tip">Полную песню можно также просто переслать аудиофайлом в бота — она сама появится здесь.</p>
+            <p class="hint-tip">Нажми на название трека, чтобы открыть полный плеер с текстом и громкостью. Или просто перешли MP3 боту.</p>
           </div>
 
           <div class="card stagger" style="--i:1">
@@ -842,11 +884,11 @@
                         ${tr.cover_url ? `<img src="${esc(tr.cover_url)}" alt="">` : `<span class="tc-ico">${ICO.music}</span>`}
                         <span class="tc-play">${playingThis ? ICO.pause : ICO.play}</span>
                       </button>
-                      <div class="track-meta">
+                      <button type="button" class="track-meta track-open-btn" data-hub="track-open" data-id="${tr.id}">
                         <div class="tm-title">${esc(tr.title)}</div>
                         <div class="tm-sub">${esc(tr.artist || 'Трек')}${tr.duration ? ` · ${fmtDur(tr.duration)}` : ''} · <span class="badge-sm${tr.is_full ? ' full' : ''}">${tr.is_full ? 'полная' : 'отрывок'}</span></div>
                         ${isCur ? `<div class="track-prog"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
-                      </div>
+                      </button>
                       <div class="track-btns">
                         ${dlUrl ? `<a class="icon-btn" href="${esc(dlUrl)}" download title="Скачать файл" aria-label="Скачать">${ICO.download}</a>` : ''}
                         <button type="button" class="icon-btn" data-hub="track-send-tg" data-id="${tr.id}" title="Отправить в Telegram" aria-label="В Telegram">${ICO.send}</button>
@@ -862,58 +904,17 @@
       `;
     }
 
-    /* ---------------- Вкладка «Помощник» (ИИ · Французский · Геншин · Фокус) ---------------- */
+    /* ---------------- Вкладка «Помощник» (Французский · Геншин) ---------------- */
     function renderToolsTab() {
-      const sub = state.toolSub;
-      const segIdx = sub === 'ai' ? 0 : (sub === 'french' ? 1 : (sub === 'genshin' ? 2 : 3));
+      const sub = state.toolSub === 'genshin' ? 'genshin' : 'french';
+      const segIdx = sub === 'french' ? 0 : 1;
       let inner = '';
 
-      if (sub === 'ai') {
-        const aiModes = [
-          ['french', 'Французский'],
-          ['genshin', 'Геншин'],
-          ['study', 'Учёба'],
-          ['chat', 'Чат'],
-        ];
-        inner = `
-          <div class="card card-paper">
-            <div class="card-head-row">
-              <span class="label accent">Личный ИИ-помощник</span>
-              ${state.aiMessages.length ? `<button type="button" class="link-btn" data-hub="ai-clear">очистить</button>` : ''}
-            </div>
-            <div class="chip-row">
-              ${aiModes.map(([k, lbl]) => `<button type="button" class="pill${state.aiMode === k ? ' on' : ''}" data-hub="ai-mode" data-mode="${k}">${lbl}</button>`).join('')}
-            </div>
-
-            ${!state.aiConfigured ? `
-              <div class="ai-notice">
-                ${state.role === 'kirill'
-                  ? 'Чтобы включить ИИ, добавь <code>AI_API_KEY</code> (OpenRouter, Groq, Gemini или OpenAI) в <code>bot/.env</code> и перезапусти бота.'
-                  : 'ИИ-ассистент скоро будет подключён — пока рядом работают переводчик французского, трекер Геншина и фокус-таймер.'}
-              </div>
-            ` : ''}
-
-            <div class="ai-chat" id="ai-chat-box">
-              ${state.aiMessages.length ? state.aiMessages.map((m) => `
-                <div class="ai-msg ${m.sender === 'user' ? 'me' : 'bot'}">
-                  <div class="am-body">${esc(m.content).replace(/\n/g, '<br>')}</div>
-                </div>
-              `).join('') : `
-                <div class="ai-empty">Спроси про французский, билды в Геншине, конспект или любую идею — отвечаю кратко и по делу.</div>
-              `}
-              ${state.aiBusy ? `<div class="ai-msg bot"><div class="am-body typing">печатает…</div></div>` : ''}
-            </div>
-            ${state.aiError ? `<div class="soft-toast">${esc(state.aiError)}</div>` : ''}
-            <div class="search-row">
-              <input type="text" class="field" data-bind="aiDraft" maxlength="800" placeholder="Напиши вопрос…" value="${esc(state.aiDraft)}">
-              <button type="button" class="btn-go" data-hub="ai-send" ${state.aiBusy ? 'disabled' : ''}>${state.aiBusy ? '…' : '→'}</button>
-            </div>
-          </div>
-        `;
-      } else if (sub === 'french') {
+      if (sub === 'french') {
         const frItem = (frCard.items || [])[state.frenchIdx] || null;
         const isFrFav = state.frenchFavs.includes(state.frenchIdx);
         const isRuToFr = state.trDir === 'ru-fr';
+        const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
         inner = `
           <div class="card card-paper">
             <div class="card-head-row">
@@ -950,8 +951,14 @@
               </div>
             </div>
           ` : ''}
+
+          <div class="card">
+            <span class="label rose">Если устала</span>
+            <p class="editorial-quote">${esc(comfortText)}</p>
+            <button type="button" class="btn-outline" data-hub="next-comfort">Другие слова</button>
+          </div>
         `;
-      } else if (sub === 'genshin') {
+      } else {
         const resin = Tools ? Tools.calcResin(state.resinVal, state.resinAt) : null;
         const pity = Tools ? Tools.calcPity(state.pityPrimos, state.pityFates, state.pityCur, state.pityGuar) : null;
         const domains = Tools ? Tools.getTodayGenshinDomains() : null;
@@ -1029,78 +1036,22 @@
             <button type="button" class="btn-accent" data-hub="genshin-pull">✦ Помолиться · 160</button>
           </div>
         `;
-      } else {
-        const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
-        const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-        const frac = state.pomoTotal > 0 ? Math.max(0, Math.min(1, 1 - state.pomoLeft / state.pomoTotal)) : 0;
-        const dash = (2 * Math.PI * 52).toFixed(1);
-        const offset = (2 * Math.PI * 52 * (1 - frac)).toFixed(1);
-        inner = `
-          <div class="card card-paper">
-            <div class="card-head-row">
-              <span class="label accent">Фокус-таймер</span>
-              <span class="hint-sm">${state.pomoDone ? 'готово!' : (state.pomoRunning ? 'идёт сессия' : 'учёба и дела')}</span>
-            </div>
-            <div class="pomo-box">
-              <svg class="pomo-ring" viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="pr-bg" cx="60" cy="60" r="52"/>
-                <circle class="pr-fg" cx="60" cy="60" r="52" stroke-dasharray="${dash}" stroke-dashoffset="${offset}"/>
-              </svg>
-              <div class="pomo-time" id="pomo-time-val">${fmt(state.pomoLeft)}</div>
-            </div>
-            <div class="chip-row" style="justify-content:center">
-              ${[[25, '25 мин'], [50, '50 мин'], [15, '15 мин'], [5, 'перерыв 5']].map(([m, lbl]) => `
-                <button type="button" class="pill${state.pomoTotal === m * 60 ? ' on' : ''}" data-hub="pomo-preset" data-min="${m}">${lbl}</button>
-              `).join('')}
-            </div>
-            <div class="two-btns">
-              <button type="button" class="btn-accent" data-hub="pomo-toggle">${state.pomoRunning ? 'Пауза' : 'Старт'}</button>
-              <button type="button" class="btn-outline" data-hub="pomo-reset">Сброс</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <span class="label rose">Если устала</span>
-            <p class="editorial-quote">${esc(comfortText)}</p>
-            <button type="button" class="btn-outline" data-hub="next-comfort">Другие слова</button>
-          </div>
-
-          <div class="card">
-            <span class="label">Наши аватарки</span>
-            <p class="muted-p">Показываются на экране приветствия и в статусе.</p>
-            <div class="av-upload-row">
-              <label class="av-upload-btn">
-                ${avatarHtml('kirill', 'av-sm')}
-                <span>${esc(CFG.names.kirill)}</span>
-                <span class="av-up-ico">${ICO.camera}</span>
-                <input type="file" accept="image/*" hidden data-avatar-role="kirill">
-              </label>
-              <label class="av-upload-btn">
-                ${avatarHtml('liza', 'av-sm')}
-                <span>${esc(CFG.names.liza)}</span>
-                <span class="av-up-ico">${ICO.camera}</span>
-                <input type="file" accept="image/*" hidden data-avatar-role="liza">
-              </label>
-            </div>
-          </div>
-        `;
       }
 
       return `
         <section class="${sectionCls()}">
-          <div class="seg-tabs seg-4" style="--seg-idx:${segIdx}">
+          <div class="seg-tabs seg-2" style="--seg-idx:${segIdx}">
             <div class="seg-thumb" aria-hidden="true"></div>
-            <button type="button" class="seg-tab${sub === 'ai' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="ai">ИИ</button>
-            <button type="button" class="seg-tab${sub === 'french' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="french">Франц.</button>
+            <button type="button" class="seg-tab${sub === 'french' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="french">Французский</button>
             <button type="button" class="seg-tab${sub === 'genshin' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="genshin">Геншин</button>
-            <button type="button" class="seg-tab${sub === 'focus' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="focus">Фокус</button>
           </div>
           <div class="sub-pane${state.animateSub ? ' sub-enter' : ''}">${inner}</div>
         </section>
       `;
     }
 
-    /* ---------------- Холст рисования ---------------- */
+    /* ---------------- Холст рисования (с поддержкой редактирования существующего рисунка) ---------------- */
+    let editBaseImgObj = null;
     function mountSketchpad() {
       const cv = document.getElementById('sketch-canvas');
       if (!cv) return;
@@ -1109,6 +1060,9 @@
       function redraw() {
         g.fillStyle = '#0e0e14';
         g.fillRect(0, 0, cv.width, cv.height);
+        if (editBaseImgObj && editBaseImgObj.complete && editBaseImgObj.naturalWidth > 0) {
+          g.drawImage(editBaseImgObj, 0, 0, cv.width, cv.height);
+        }
         g.lineCap = 'round';
         g.lineJoin = 'round';
         for (const st of strokes) {
@@ -1121,6 +1075,16 @@
           if (st.pts.length === 1) g.lineTo(st.pts[0][0] + 0.5, st.pts[0][1] + 0.5);
           g.stroke();
         }
+      }
+
+      if (state.editingDoodleBase) {
+        if (!editBaseImgObj || editBaseImgObj.src !== state.editingDoodleBase) {
+          editBaseImgObj = new Image();
+          editBaseImgObj.onload = redraw;
+          editBaseImgObj.src = state.editingDoodleBase;
+        }
+      } else {
+        editBaseImgObj = null;
       }
       redraw();
 
@@ -1225,7 +1189,58 @@
       render();
     }
 
-    /* ---------------- Постоянный фоновый аудиоплеер ---------------- */
+    /* ---------------- Постоянный фоновый аудиоплеер + Полный экран трека + Живой текст ---------------- */
+    if (audioEl) audioEl.volume = state.volume;
+
+    function setVolume(val) {
+      const v = Math.max(0, Math.min(1, Number(val)));
+      state.volume = Number.isFinite(v) ? v : 0.85;
+      if (state.volume > 0.02) state.prevVolume = state.volume;
+      if (audioEl) audioEl.volume = state.volume;
+      writeStore(ST_VOL, Number(state.volume.toFixed(2)));
+      // Синхронизируем ползунки и иконки звука без полной перерисовки
+      document.querySelectorAll('.vol-slider').forEach((el) => { el.value = String(Math.round(state.volume * 100)); });
+      document.querySelectorAll('.vol-pct').forEach((el) => { el.textContent = `${Math.round(state.volume * 100)}%`; });
+      document.querySelectorAll('.vol-mute-ico').forEach((el) => { el.innerHTML = state.volume <= 0.01 ? ICO.mute : ICO.vol; });
+    }
+
+    function loadLyricsFor(item) {
+      state.lyricsSynced = [];
+      state.lyricsPlain = '';
+      state.lyricsActiveIdx = -1;
+      state.lyricsLoading = true;
+      if (state.sheetOpen) renderTrackSheet();
+      if (!Api || !Api.fetchLyrics || !item) { state.lyricsLoading = false; return; }
+      const reqKey = `${item.artist || ''}|${item.title || ''}`;
+      Api.fetchLyrics(item.artist, item.title, item.duration || 0).then((res) => {
+        if (!state.nowPlaying || `${state.nowPlaying.artist || ''}|${state.nowPlaying.title || ''}` !== reqKey) return;
+        state.lyricsLoading = false;
+        state.lyricsSynced = (res && Array.isArray(res.synced)) ? res.synced : [];
+        state.lyricsPlain = (res && typeof res.plain === 'string') ? res.plain : '';
+        state.lyricsActiveIdx = -1;
+        if (state.sheetOpen) renderTrackSheet();
+      });
+    }
+
+    function syncActiveLyric(curSec) {
+      if (!state.sheetOpen || !state.lyricsSynced.length || !trackSheetEl) return;
+      let idx = -1;
+      for (let i = 0; i < state.lyricsSynced.length; i++) {
+        if (state.lyricsSynced[i].t <= curSec + 0.25) idx = i;
+        else break;
+      }
+      if (idx === state.lyricsActiveIdx) return;
+      state.lyricsActiveIdx = idx;
+      const lines = trackSheetEl.querySelectorAll('.lyr-line');
+      lines.forEach((el, i) => {
+        el.classList.toggle('active', i === idx);
+        el.classList.toggle('past', idx >= 0 && i < idx);
+      });
+      if (idx >= 0 && lines[idx]) {
+        lines[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
     function renderMiniPlayer() {
       if (!miniPlayerEl) return;
       const np = state.nowPlaying;
@@ -1244,40 +1259,164 @@
       miniPlayerEl.innerHTML = `
         <div class="mp-bar" data-mp="seek"><i style="width:${pct.toFixed(1)}%"></i></div>
         <div class="mp-row">
-          <div class="mp-cover">${np.cover_url ? `<img src="${esc(np.cover_url)}" alt="">` : ICO.music}</div>
-          <div class="mp-info">
-            <div class="mp-title">${esc(np.title)}</div>
-            <div class="mp-sub">${esc(subTxt)}</div>
-          </div>
+          <button type="button" class="mp-open-area" data-mp="open-sheet" aria-label="Открыть плеер">
+            <div class="mp-cover">${np.cover_url ? `<img src="${esc(np.cover_url)}" alt="">` : ICO.music}</div>
+            <div class="mp-info">
+              <div class="mp-title">${esc(np.title)}</div>
+              <div class="mp-sub">${esc(subTxt)}</div>
+            </div>
+          </button>
+          <button type="button" class="mp-btn dim${state.miniVolOpen ? ' on' : ''}" data-mp="toggle-vol" aria-label="Громкость"><span class="vol-mute-ico">${state.volume <= 0.01 ? ICO.mute : ICO.vol}</span></button>
           <button type="button" class="mp-btn" data-mp="toggle" aria-label="Пауза">${state.isPlaying ? ICO.pause : ICO.play}</button>
           <button type="button" class="mp-btn dim" data-mp="close" aria-label="Закрыть">✕</button>
         </div>
+        ${state.miniVolOpen ? `
+          <div class="mp-vol-row">
+            <button type="button" class="vol-btn" data-mp="mute" aria-label="Без звука"><span class="vol-mute-ico">${state.volume <= 0.01 ? ICO.mute : ICO.vol}</span></button>
+            <input type="range" class="vol-slider" min="0" max="100" value="${Math.round(state.volume * 100)}" data-vol="1" aria-label="Громкость">
+            <span class="vol-pct mono-dim">${Math.round(state.volume * 100)}%</span>
+          </div>
+        ` : ''}
       `;
       miniPlayerEl.classList.add('show');
       miniPlayerEl.setAttribute('aria-hidden', 'false');
       rootEl.classList.add('has-player');
     }
 
-    function playAudioItem(item) {
+    function renderTrackSheet() {
+      if (!trackSheetEl) return;
+      const np = state.nowPlaying;
+      if (!state.sheetOpen || !np) {
+        trackSheetEl.classList.remove('open');
+        trackSheetEl.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+      const dur = state.audioDuration || np.duration || 0;
+      const cur = Math.min(dur || 9999, state.audioCurrent || 0);
+      const savedTr = np.id ? state.tracks.find((x) => x.id === np.id) : state.tracks.find((x) => x.audio_url && x.audio_url === np.rawAudioUrl);
+      const dlUrl = savedTr && Api && Api.trackDownloadUrl
+        ? Api.trackDownloadUrl(savedTr.id)
+        : (Api && Api.directDownloadUrl && np.rawAudioUrl ? Api.directDownloadUrl({ audio_url: np.rawAudioUrl, artist: np.artist, title: np.title }) : '');
+
+      let lyricsHtml = '';
+      if (state.lyricsLoading) {
+        lyricsHtml = '<div class="lyr-empty">Ищу текст песни…</div>';
+      } else if (state.lyricsSynced.length) {
+        lyricsHtml = state.lyricsSynced.map((ln, i) => `
+          <button type="button" class="lyr-line${i === state.lyricsActiveIdx ? ' active' : (state.lyricsActiveIdx >= 0 && i < state.lyricsActiveIdx ? ' past' : '')}" data-ts="seek-to" data-t="${ln.t}">
+            ${esc(ln.text)}
+          </button>
+        `).join('');
+      } else if (state.lyricsPlain) {
+        lyricsHtml = `<div class="lyr-plain">${esc(state.lyricsPlain).replace(/\n/g, '<br>')}</div>`;
+      } else {
+        lyricsHtml = '<div class="lyr-empty">Текст для этого трека не найден.</div>';
+      }
+
+      trackSheetEl.innerHTML = `
+        ${np.cover_url ? `<div class="ts-bg" style="background-image:url('${esc(np.cover_url)}')"></div>` : '<div class="ts-bg"></div>'}
+        <div class="ts-inner">
+          <div class="ts-top">
+            <button type="button" class="ts-close" data-ts="close" aria-label="Свернуть">${ICO.down}</button>
+            <span class="label">Сейчас играет</span>
+            <span class="badge-sm${np.is_full ? ' full' : ''}">${np.is_full ? 'полная' : 'отрывок'}</span>
+          </div>
+
+          <div class="ts-scroll">
+            <div class="ts-hero">
+              <div class="ts-cover">${np.cover_url ? `<img src="${esc(np.cover_url)}" alt="">` : `<span class="ts-cover-ico">${ICO.music}</span>`}</div>
+              <h2 class="ts-title">${esc(np.title)}</h2>
+              <div class="ts-artist">${esc(np.artist || 'Музыка')}</div>
+            </div>
+
+            <div class="ts-scrubber">
+              <input type="range" class="ts-range" id="ts-seek-range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(cur)}" step="1" aria-label="Позиция трека">
+              <div class="ts-times">
+                <span id="ts-cur-time">${fmt(cur)}</span>
+                <span id="ts-dur-time">${dur > 0 ? fmt(dur) : '--:--'}</span>
+              </div>
+            </div>
+
+            <div class="ts-controls">
+              <button type="button" class="ts-skip" data-ts="skip" data-delta="-10">−10с</button>
+              <button type="button" class="ts-play" data-ts="toggle" aria-label="Играть / Пауза">${state.isPlaying ? ICO.pause : ICO.play}</button>
+              <button type="button" class="ts-skip" data-ts="skip" data-delta="10">+10с</button>
+            </div>
+
+            <!-- Ползунок громкости -->
+            <div class="ts-vol-box">
+              <button type="button" class="vol-btn" data-ts="mute" aria-label="Звук"><span class="vol-mute-ico">${state.volume <= 0.01 ? ICO.mute : ICO.vol}</span></button>
+              <input type="range" class="vol-slider" min="0" max="100" value="${Math.round(state.volume * 100)}" data-vol="1" aria-label="Громкость">
+              <span class="vol-pct mono-dim">${Math.round(state.volume * 100)}%</span>
+            </div>
+
+            <!-- Прямые действия: скачать, отправить в Telegram, добавить в плейлист -->
+            <div class="ts-actions">
+              ${dlUrl ? `<a class="ts-act-btn" href="${esc(dlUrl)}" download><span class="btn-ico">${ICO.download}</span>Скачать</a>` : ''}
+              <button type="button" class="ts-act-btn" data-ts="send-tg"><span class="btn-ico">${ICO.send}</span>В Telegram</button>
+              ${savedTr
+                ? `<span class="ts-act-btn saved"><span class="btn-ico">${ICO.check}</span>В плейлисте</span>`
+                : `<button type="button" class="ts-act-btn accent" data-ts="save-playlist"><span class="btn-ico">${ICO.plus}</span>В плейлист</button>`}
+            </div>
+            ${state.musicToast ? `<div class="soft-toast">${esc(state.musicToast)}</div>` : ''}
+
+            <!-- Живой текст песни -->
+            <div class="ts-lyrics-card">
+              <div class="card-head-row">
+                <span class="label accent">Текст песни</span>
+                <span class="hint-sm">${state.lyricsSynced.length ? 'синхронизирован · нажми на строку' : ''}</span>
+              </div>
+              <div class="lyr-list" id="ts-lyrics-list">${lyricsHtml}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      trackSheetEl.classList.add('open');
+      trackSheetEl.setAttribute('aria-hidden', 'false');
+    }
+
+    function playAudioItem(item, openFull) {
       if (!audioEl || !item || !item.srcUrl) return;
-      const same = state.nowPlaying && state.nowPlaying.srcUrl === item.srcUrl;
+      const same = state.nowPlaying && (
+        (item.id && state.nowPlaying.id === item.id) ||
+        (item.rawAudioUrl && state.nowPlaying.rawAudioUrl === item.rawAudioUrl) ||
+        state.nowPlaying.srcUrl === item.srcUrl
+      );
       if (same) {
+        if (openFull) {
+          state.sheetOpen = true;
+          if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
+          renderMiniPlayer();
+          renderTrackSheet();
+          return;
+        }
         if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
         else { audioEl.pause(); state.isPlaying = false; }
         renderMiniPlayer();
+        if (state.sheetOpen) renderTrackSheet();
         if (state.tab === 'music') render();
         return;
       }
-      state.nowPlaying = { ...item, triedProxy: false };
+      state.nowPlaying = { ...item, rawAudioUrl: item.rawAudioUrl || item.srcUrl, triedProxy: false };
       state.audioCurrent = 0;
-      state.audioDuration = 0;
+      state.audioDuration = item.duration || 0;
       state.audioLoading = true;
       state.isPlaying = true;
+      if (openFull) state.sheetOpen = true;
+      audioEl.volume = state.volume;
       audioEl.src = item.srcUrl;
       audioEl.load();
-      audioEl.play().then(() => { state.audioLoading = false; state.isPlaying = true; renderMiniPlayer(); if (state.tab === 'music') render(); })
-        .catch(() => { /* ошибка обработается в listener error ниже */ });
+      audioEl.play().then(() => {
+        state.audioLoading = false;
+        state.isPlaying = true;
+        renderMiniPlayer();
+        if (state.sheetOpen) renderTrackSheet();
+        if (state.tab === 'music') render();
+      }).catch(() => { /* обработается в error */ });
+      loadLyricsFor(state.nowPlaying);
       renderMiniPlayer();
+      if (state.sheetOpen) renderTrackSheet();
       if (state.tab === 'music') render();
     }
 
@@ -1286,6 +1425,10 @@
         state.audioLoading = false;
         state.isPlaying = true;
         renderMiniPlayer();
+        if (state.sheetOpen) {
+          const pb = trackSheetEl && trackSheetEl.querySelector('.ts-play');
+          if (pb) pb.innerHTML = ICO.pause;
+        }
         if (state.tab === 'music') render();
       });
       audioEl.addEventListener('waiting', () => {
@@ -1294,26 +1437,38 @@
       });
       audioEl.addEventListener('timeupdate', () => {
         state.audioCurrent = audioEl.currentTime || 0;
-        state.audioDuration = audioEl.duration || 0;
+        if (audioEl.duration && Number.isFinite(audioEl.duration)) state.audioDuration = audioEl.duration;
+        const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
         const bar = miniPlayerEl && miniPlayerEl.querySelector('.mp-bar i');
         if (bar && state.audioDuration > 0) bar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
         const sub = miniPlayerEl && miniPlayerEl.querySelector('.mp-sub');
         if (sub && state.nowPlaying && !state.audioLoading && state.audioDuration > 0) {
-          const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
           sub.textContent = `${state.nowPlaying.artist || 'Музыка'} · ${fmt(state.audioCurrent)} / ${fmt(state.audioDuration)}`;
         }
         const curBar = contentEl.querySelector('.track-item.active .track-prog i');
         if (curBar && state.audioDuration > 0) curBar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
+        if (state.sheetOpen && trackSheetEl) {
+          const rng = document.getElementById('ts-seek-range');
+          const curEl = document.getElementById('ts-cur-time');
+          const durEl = document.getElementById('ts-dur-time');
+          if (rng && state.audioDuration > 0) {
+            rng.max = String(Math.round(state.audioDuration));
+            rng.value = String(Math.round(state.audioCurrent));
+          }
+          if (curEl) curEl.textContent = fmt(state.audioCurrent);
+          if (durEl && state.audioDuration > 0) durEl.textContent = fmt(state.audioDuration);
+          syncActiveLyric(state.audioCurrent);
+        }
       });
       audioEl.addEventListener('ended', () => {
         state.isPlaying = false;
         state.audioLoading = false;
         renderMiniPlayer();
+        if (state.sheetOpen) renderTrackSheet();
         if (state.tab === 'music') render();
       });
       audioEl.addEventListener('error', () => {
         const np = state.nowPlaying;
-        // Если прямой CDN-редирект не открылся (например с другого IP) — автоматически пробуем через серверный proxy=1
         if (np && !np.triedProxy && np.srcUrl && np.srcUrl.includes('/api/music/')) {
           np.triedProxy = true;
           const sep = np.srcUrl.includes('?') ? '&' : '?';
@@ -1330,57 +1485,123 @@
         state.audioLoading = false;
         state.musicToast = 'Трек не удалось воспроизвести — попробуй отправить его в Telegram (✈)';
         renderMiniPlayer();
+        if (state.sheetOpen) renderTrackSheet();
         if (state.tab === 'music') render();
       });
     }
 
     if (miniPlayerEl) {
+      miniPlayerEl.addEventListener('input', (e) => {
+        if (e.target && e.target.dataset && e.target.dataset.vol) {
+          setVolume(Number(e.target.value) / 100);
+        }
+      });
       miniPlayerEl.addEventListener('click', (e) => {
         const b = e.target.closest('[data-mp]');
         if (!b || !audioEl) return;
-        if (b.dataset.mp === 'seek' && state.audioDuration > 0) {
+        const act = b.dataset.mp;
+        if (act === 'open-sheet') {
+          state.sheetOpen = true;
+          haptic('light');
+          renderTrackSheet();
+        } else if (act === 'toggle-vol') {
+          state.miniVolOpen = !state.miniVolOpen;
+          renderMiniPlayer();
+        } else if (act === 'mute') {
+          setVolume(state.volume > 0.01 ? 0 : (state.prevVolume || 0.8));
+          haptic('light');
+        } else if (act === 'seek' && state.audioDuration > 0) {
           const r = b.getBoundingClientRect();
           const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
           audioEl.currentTime = frac * state.audioDuration;
-        } else if (b.dataset.mp === 'toggle') {
+        } else if (act === 'toggle') {
           if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
           else { audioEl.pause(); state.isPlaying = false; }
           renderMiniPlayer();
+          if (state.sheetOpen) renderTrackSheet();
           if (state.tab === 'music') render();
-        } else if (b.dataset.mp === 'close') {
+        } else if (act === 'close') {
           audioEl.pause();
           audioEl.removeAttribute('src');
           state.nowPlaying = null;
+          state.sheetOpen = false;
           state.isPlaying = false;
           state.audioLoading = false;
           renderMiniPlayer();
+          renderTrackSheet();
           if (state.tab === 'music') render();
         }
       });
     }
 
-    // Таймер Помодоро тикает в фоне, даже когда открыта «Музыка» или «Сегодня»
-    setInterval(() => {
-      if (!state.pomoRunning) return;
-      state.pomoLeft = Math.max(0, state.pomoLeft - 1);
-      if (state.pomoLeft === 0) {
-        state.pomoRunning = false;
-        state.pomoDone = true;
-        haptic('success');
-        if (Scene && Scene.burstHeart) Scene.burstHeart(window.innerWidth / 2, window.innerHeight * 0.4);
-        if (state.tab === 'tools' && state.toolSub === 'focus') render();
-        return;
-      }
-      if (state.tab === 'tools' && state.toolSub === 'focus') {
-        const el = document.getElementById('pomo-time-val');
-        if (el && Tools) el.textContent = Tools.formatTimeMMSS(state.pomoLeft);
-        const fg = contentEl.querySelector('.pr-fg');
-        if (fg && state.pomoTotal > 0) {
-          const frac = 1 - state.pomoLeft / state.pomoTotal;
-          fg.setAttribute('stroke-dashoffset', (2 * Math.PI * 52 * (1 - frac)).toFixed(1));
+    if (trackSheetEl) {
+      trackSheetEl.addEventListener('input', (e) => {
+        if (!e.target) return;
+        if (e.target.id === 'ts-seek-range' && audioEl) {
+          audioEl.currentTime = Number(e.target.value) || 0;
+        } else if (e.target.dataset && e.target.dataset.vol) {
+          setVolume(Number(e.target.value) / 100);
         }
-      }
-    }, 1000);
+      });
+      trackSheetEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ts]');
+        if (!b || !audioEl) return;
+        const act = b.dataset.ts;
+        const np = state.nowPlaying;
+        if (act === 'close') {
+          state.sheetOpen = false;
+          haptic('light');
+          renderTrackSheet();
+        } else if (act === 'toggle') {
+          if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
+          else { audioEl.pause(); state.isPlaying = false; }
+          renderMiniPlayer();
+          renderTrackSheet();
+          if (state.tab === 'music') render();
+        } else if (act === 'skip') {
+          const delta = Number(b.dataset.delta) || 0;
+          const dur = state.audioDuration || audioEl.duration || 0;
+          audioEl.currentTime = Math.max(0, Math.min(dur || 9999, (audioEl.currentTime || 0) + delta));
+          haptic('light');
+        } else if (act === 'mute') {
+          setVolume(state.volume > 0.01 ? 0 : (state.prevVolume || 0.8));
+          haptic('light');
+        } else if (act === 'seek-to') {
+          const sec = parseFloat(b.dataset.t);
+          if (Number.isFinite(sec)) {
+            audioEl.currentTime = sec;
+            if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
+            haptic('light');
+          }
+        } else if (act === 'send-tg' && np) {
+          state.musicToast = 'Отправляю трек в Telegram…';
+          haptic('light');
+          renderTrackSheet();
+          const p = np.id
+            ? sendEvent('track_send_tg', { id: np.id })
+            : sendEvent('track_send_direct_tg', { audio_url: np.rawAudioUrl, title: np.title, artist: np.artist });
+          p.then((res) => {
+            state.musicToast = res && res.ok ? 'Трек отправлен в чат с ботом ✓' : 'Не удалось отправить трек';
+            renderTrackSheet();
+            setTimeout(() => { state.musicToast = ''; if (state.sheetOpen) renderTrackSheet(); }, 2400);
+          });
+        } else if (act === 'save-playlist' && np) {
+          spark(e, 'gold', 1.0);
+          haptic('success');
+          state.musicToast = `Добавлено в плейлист: ${np.title}`;
+          renderTrackSheet();
+          sendEvent('track_add', {
+            title: np.title, artist: np.artist, cover_url: np.cover_url,
+            source: np.source || 'vk', audio_url: np.rawAudioUrl,
+            duration: Math.round(state.audioDuration || np.duration || 0),
+            is_full: Boolean(np.is_full),
+          }).then(() => {
+            renderTrackSheet();
+            setTimeout(() => { state.musicToast = ''; if (state.sheetOpen) renderTrackSheet(); }, 2200);
+          });
+        }
+      });
+    }
 
     function render() {
       const idx = Math.max(0, TABS.indexOf(state.tab));
@@ -1725,12 +1946,60 @@
         render();
       } else if (act === 'sketch-clear') {
         strokes = [];
+        state.editingDoodleBase = '';
+        editBaseImgObj = null;
         render();
+      } else if (act === 'doodle-edit') {
+        const did = Number(btn.dataset.id);
+        const found = state.doodles.find((x) => Number(x.id) === did);
+        if (!found) return;
+        state.editingDoodleId = did;
+        state.editingDoodleBase = found.image_data || '';
+        state.doodleCaption = found.caption || '';
+        strokes = [];
+        haptic('light');
+        render();
+        contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (act === 'doodle-cancel-edit') {
+        state.editingDoodleId = null;
+        state.editingDoodleBase = '';
+        editBaseImgObj = null;
+        state.doodleCaption = '';
+        strokes = [];
+        render();
+      } else if (act === 'doodle-delete') {
+        const did = Number(btn.dataset.id);
+        if (state.editingDoodleId === did) {
+          state.editingDoodleId = null;
+          state.editingDoodleBase = '';
+          editBaseImgObj = null;
+          state.doodleCaption = '';
+        }
+        state.doodles = state.doodles.filter((x) => Number(x.id) !== did);
+        writeStore(ST_DOODLES, state.doodles);
+        haptic('light');
+        render();
+        sendEvent('doodle_delete', { id: did });
       } else if (act === 'sketch-save') {
         const cv = document.getElementById('sketch-canvas');
-        if (!cv || !strokes.length) return;
+        if (!cv || (!strokes.length && !state.editingDoodleId)) return;
         const img = cv.toDataURL('image/png');
         const cap = (state.doodleCaption || '').trim();
+        if (state.editingDoodleId) {
+          const eid = state.editingDoodleId;
+          state.doodles = state.doodles.map((x) => (Number(x.id) === eid ? { ...x, image_data: img, caption: cap } : x));
+          writeStore(ST_DOODLES, state.doodles);
+          state.editingDoodleId = null;
+          state.editingDoodleBase = '';
+          editBaseImgObj = null;
+          strokes = [];
+          state.doodleCaption = '';
+          spark(e, 'gold', 1.1);
+          haptic('success');
+          render();
+          sendEvent('doodle_update', { id: eid, image: img, caption: cap });
+          return;
+        }
         state.doodles = [{ id: Date.now(), author: myName(), caption: cap, image_data: img }].concat(state.doodles).slice(0, 6);
         writeStore(ST_DOODLES, state.doodles);
         strokes = [];
@@ -1821,14 +2090,29 @@
           if (!state.musicResults.length) state.musicToast = 'Рекомендации пока пусты';
           if (state.tab === 'music') render();
         });
-      } else if (act === 'music-preview') {
+      } else if (act === 'music-preview' || act === 'music-open-res') {
         const item = state.musicResults[Number(btn.dataset.idx)];
         if (!item) return;
         let srcUrl = item.audio_url;
         if (srcUrl && srcUrl.startsWith('vk://') && Api && Api.vkPreviewUrl) {
           srcUrl = Api.vkPreviewUrl(srcUrl.slice(5));
         }
-        playAudioItem({ title: item.title, artist: item.artist, cover_url: item.cover_url, srcUrl });
+        playAudioItem({
+          title: item.title, artist: item.artist, cover_url: item.cover_url,
+          srcUrl, rawAudioUrl: item.audio_url, duration: item.duration || 0,
+          is_full: Boolean(item.is_full), source: item.source || 'vk',
+        }, act === 'music-open-res');
+      } else if (act === 'music-send-direct') {
+        const item = state.musicResults[Number(btn.dataset.idx)];
+        if (!item) return;
+        state.musicToast = `Отправляю «${item.title}» в Telegram…`;
+        haptic('light');
+        render();
+        sendEvent('track_send_direct_tg', { audio_url: item.audio_url, title: item.title, artist: item.artist }).then((res) => {
+          state.musicToast = res && res.ok ? `Отправлено в чат с ботом ✓` : 'Не удалось отправить трек';
+          if (state.tab === 'music') render();
+          setTimeout(() => { state.musicToast = ''; if (state.tab === 'music') render(); }, 2500);
+        });
       } else if (act === 'music-add-res') {
         const item = state.musicResults[Number(btn.dataset.idx)];
         if (!item) return;
@@ -1854,12 +2138,16 @@
         haptic('success');
         render();
         sendEvent('track_add', payload);
-      } else if (act === 'track-play') {
+      } else if (act === 'track-play' || act === 'track-open') {
         const tid = Number(btn.dataset.id);
         const tr = state.tracks.find((x) => x.id === tid);
         if (!tr) return;
         const srcUrl = Api && Api.trackStreamUrl ? Api.trackStreamUrl(tr.id) : tr.audio_url;
-        playAudioItem({ id: tr.id, title: tr.title, artist: tr.artist, cover_url: tr.cover_url, srcUrl });
+        playAudioItem({
+          id: tr.id, title: tr.title, artist: tr.artist, cover_url: tr.cover_url,
+          srcUrl, rawAudioUrl: tr.audio_url, duration: tr.duration || 0,
+          is_full: Boolean(tr.is_full), source: tr.source || 'vk',
+        }, act === 'track-open');
       } else if (act === 'track-send-tg') {
         const tid = Number(btn.dataset.id);
         state.musicToast = 'Отправляю трек в Telegram…';
@@ -1898,35 +2186,6 @@
           haptic('soft');
           if (state.tab === 'tools') render();
         });
-      } else if (act === 'ai-mode') {
-        state.aiMode = btn.dataset.mode || 'chat';
-        haptic('light');
-        render();
-      } else if (act === 'ai-clear') {
-        state.aiMessages = [];
-        haptic('light');
-        render();
-        sendEvent('ai_clear', {});
-      } else if (act === 'ai-send') {
-        const prompt = (state.aiDraft || '').trim();
-        if (!prompt || !Api || !Api.askAi || state.aiBusy) return;
-        state.aiDraft = '';
-        state.aiError = '';
-        state.aiBusy = true;
-        state.aiMessages = state.aiMessages.concat({ sender: 'user', content: prompt });
-        render();
-        Api.askAi(prompt, state.aiMode).then((res) => {
-          state.aiBusy = false;
-          if (res && res.ok && Array.isArray(res.messages)) {
-            state.aiMessages = res.messages;
-            haptic('soft');
-          } else if (res && res.error === 'ai_not_configured') {
-            state.aiError = 'ИИ-ключ пока не подключён.';
-          } else {
-            state.aiError = 'Не удалось получить ответ — попробуй ещё раз.';
-          }
-          if (state.tab === 'tools') render();
-        });
       } else if (act === 'resin-save') {
         const v = Math.max(0, Math.min(200, Math.floor(Number(state.resinInput) || 0)));
         state.resinVal = v;
@@ -1946,26 +2205,6 @@
       } else if (act === 'pity-guar') {
         state.pityGuar = !state.pityGuar;
         writeStore(ST_PITY, { primos: state.pityPrimos, fates: state.pityFates, pity: state.pityCur, guaranteed: state.pityGuar });
-        haptic('light');
-        render();
-      } else if (act === 'pomo-preset') {
-        const mins = Number(btn.dataset.min) || 25;
-        state.pomoRunning = false;
-        state.pomoDone = false;
-        state.pomoTotal = mins * 60;
-        state.pomoLeft = mins * 60;
-        haptic('light');
-        render();
-      } else if (act === 'pomo-toggle') {
-        state.pomoDone = false;
-        if (state.pomoLeft <= 0) state.pomoLeft = state.pomoTotal;
-        state.pomoRunning = !state.pomoRunning;
-        haptic('medium');
-        render();
-      } else if (act === 'pomo-reset') {
-        state.pomoRunning = false;
-        state.pomoDone = false;
-        state.pomoLeft = state.pomoTotal;
         haptic('light');
         render();
       }
