@@ -3,39 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#05050b">
-  <title>Наш мир · для Лизы ❤️</title>
+  <meta name="theme-color" content="#09090d">
+  <title>Кирилл &amp; Лиза</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/style.css?v=7">
-  <link rel="stylesheet" href="src/cards.css?v=7">
-  <link rel="stylesheet" href="src/hub.css?v=7">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/style.css?v=8">
+  <link rel="stylesheet" href="src/cards.css?v=8">
+  <link rel="stylesheet" href="src/hub.css?v=8">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>
 <body class="mode-hub">
   <canvas id="scene"></canvas>
 
-  <!-- Повседневный центр отношений «Наш мир» -->
+  <!-- Экран закрытого доступа для посторонних -->
+  <div id="lock-screen" class="lock-screen" aria-hidden="true">
+    <div class="lock-ico">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="11" width="16" height="10" rx="2"/>
+        <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+      </svg>
+    </div>
+    <h1 class="lock-title">Только для двоих</h1>
+    <p class="lock-note">Это закрытое пространство. Доступ открыт только для двоих.</p>
+  </div>
+
+  <!-- Загрузочный экран с двумя аватарками, таймером отношений и цитатой -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <div class="splash-pair">
+      <svg class="splash-arc" viewBox="0 0 260 116" aria-hidden="true">
+        <defs>
+          <linearGradient id="spGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#d6b889" stop-opacity="0.85"/>
+            <stop offset="50%" stop-color="#f7e4bc" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#c96e7f" stop-opacity="0.85"/>
+          </linearGradient>
+        </defs>
+        <path class="arc-top" d="M 62 46 Q 130 6 198 46"/>
+        <path class="arc-bot" d="M 62 56 Q 130 96 198 56"/>
+        <circle class="splash-spark" cx="130" cy="26" r="2.6"/>
+        <circle class="splash-spark soft" cx="130" cy="76" r="1.8"/>
+      </svg>
+      <div class="splash-av-col left">
+        <div id="splash-av-kirill" class="splash-av left"><span>К</span></div>
+        <span class="splash-av-name">Кирилл</span>
+      </div>
+      <div class="splash-av-col right">
+        <div id="splash-av-liza" class="splash-av right"><span>Л</span></div>
+        <span class="splash-av-name">Лиза</span>
+      </div>
+    </div>
+    <div id="splash-duration" class="splash-duration">3 месяца и 21 день</div>
+    <div id="splash-since" class="splash-since">вместе с 11 сентября 2026</div>
+    <div class="splash-rule"></div>
+    <div class="splash-quote">
+      <div id="splash-q-orig" class="sq-orig"></div>
+      <div id="splash-q-ru" class="sq-ru"></div>
+      <div id="splash-q-auth" class="sq-auth"></div>
+    </div>
+    <div class="splash-bar" aria-hidden="true"></div>
+  </div>
+
+  <!-- Основной мини-апп для двоих -->
   <div id="hub" class="hub">
     <header class="hub-header">
-      <div class="hub-brand">
-        <span class="hub-logo">НАШ МИР ❤️</span>
-      </div>
-      <button id="hub-recap-pill" class="hub-recap-pill" type="button">🎄 Итоги 2026</button>
+      <button id="hub-brand-btn" class="hub-brand-btn" type="button" aria-label="Показать приветствие">
+        Кирилл <em>&amp;</em> Лиза
+      </button>
+      <button id="hub-recap-pill" class="hub-recap-pill" type="button">Итоги 2026</button>
     </header>
 
     <main id="hub-content" class="hub-content"></main>
 
     <nav id="hub-nav" class="hub-nav" aria-label="Разделы">
-      <button type="button" class="nav-tab active" data-tab="home"><span class="nt-ico">🏠</span><span class="nt-lbl">Сегодня</span></button>
-      <button type="button" class="nav-tab" data-tab="plans"><span class="nt-ico">🌠</span><span class="nt-lbl">Планы</span></button>
-      <button type="button" class="nav-tab" data-tab="moments"><span class="nt-ico">📖</span><span class="nt-lbl">Моменты</span></button>
-      <button type="button" class="nav-tab" data-tab="cozy"><span class="nt-ico">✨</span><span class="nt-lbl">Уют</span></button>
+      <button type="button" class="nav-tab active" data-tab="home"><span class="nt-ico"></span><span class="nt-lbl">Сегодня</span></button>
+      <button type="button" class="nav-tab" data-tab="plans"><span class="nt-ico"></span><span class="nt-lbl">Планы</span></button>
+      <button type="button" class="nav-tab" data-tab="together"><span class="nt-ico"></span><span class="nt-lbl">Вместе</span></button>
+      <button type="button" class="nav-tab" data-tab="cozy"><span class="nt-ico"></span><span class="nt-lbl">Уют</span></button>
     </nav>
   </div>
 
-  <!-- «🎄 Итоги 2026» со всей новогодней сказкой и всеми 9 карточками -->
+  <!-- «Итоги 2026» со всей новогодней анимацией и всеми 9 карточками -->
   <div id="recap-layer" class="recap-layer" aria-hidden="true">
     <button id="exit-recap" class="exit-recap" type="button">✕ В наш мир</button>
     <div id="title" class="title"></div>
@@ -48,7 +96,7 @@
     </div>
     <div id="message" class="message"></div>
     <div id="actions" class="actions">
-      <button id="open-cards" class="open-cards" type="button">💌 открытки 2026</button>
+      <button id="open-cards" class="open-cards" type="button">открытки 2026</button>
       <button id="replay" class="replay-pill" type="button">↻ ещё раз</button>
     </div>
 
@@ -68,12 +116,13 @@
     </div>
   </div>
 
-  <script src="src/config.js?v=7" defer></script>
-  <script src="src/shapes.js?v=7" defer></script>
-  <script src="src/code-panel.js?v=7" defer></script>
-  <script src="src/api.js?v=7" defer></script>
-  <script src="src/cards.js?v=7" defer></script>
-  <script src="src/hub.js?v=7" defer></script>
-  <script src="src/main.js?v=7" defer></script>
+  <script src="src/config.js?v=8" defer></script>
+  <script src="src/shapes.js?v=8" defer></script>
+  <script src="src/code-panel.js?v=8" defer></script>
+  <script src="src/api.js?v=8" defer></script>
+  <script src="src/splash.js?v=8" defer></script>
+  <script src="src/cards.js?v=8" defer></script>
+  <script src="src/hub.js?v=8" defer></script>
+  <script src="src/main.js?v=8" defer></script>
 </body>
 </html>

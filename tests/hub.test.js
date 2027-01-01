@@ -1,34 +1,65 @@
 // Запуск: node tests/hub.test.js
 const assert = require('assert');
 const H = require('../src/hub.js');
+const G = require('../src/splash.js');
 
 // Приветствие по времени суток
-assert(H.getGreeting(8, 'Лиза').includes('Bonjour, Лиза'));
-assert(H.getGreeting(14, 'Лиза').includes('Coucou'));
-assert(H.getGreeting(20, 'Лиза').includes('Bonsoir'));
-assert(H.getGreeting(2, 'Лиза').includes('Bonne nuit, Лиза'));
+assert.strictEqual(H.getGreeting(8, 'Лиза'), 'Bonjour, Лиза');
+assert.strictEqual(H.getGreeting(14, 'Кирилл'), 'Coucou, Кирилл');
+assert.strictEqual(H.getGreeting(20, 'Лиза'), 'Bonsoir, Лиза');
+assert.strictEqual(H.getGreeting(2, 'Лиза'), 'Bonne nuit, Лиза');
 
-// Счётчик «мы вместе»
-assert.strictEqual(H.formatTogether('', new Date()), null);
-assert.strictEqual(H.formatTogether('bad', new Date()), null);
-const res = H.formatTogether('2026-01-01', new Date(2027, 0, 1, 5, 30, 0));
-assert.strictEqual(res.days, 365);
-assert.strictEqual(res.hours, 5);
-assert.strictEqual(res.mins, 30);
-assert(res.label.includes('365 дней'));
+// Точный календарный расчёт «мы вместе» (2026-09-11 -> 2027-01-01 = ровно 3 месяца и 21 день!)
+assert.strictEqual(G.calcCalendarTogether('', new Date()), null);
+assert.strictEqual(G.calcCalendarTogether('bad', new Date()), null);
+const exact = G.calcCalendarTogether('2026-09-11', new Date(2027, 0, 1, 21, 30, 0));
+assert.strictEqual(exact.years, 0);
+assert.strictEqual(exact.months, 3);
+assert.strictEqual(exact.days, 21);
+assert.strictEqual(exact.headline, '3 месяца и 21 день');
+assert.strictEqual(exact.since, 'с 11 сентября 2026');
+
+const yearLater = G.calcCalendarTogether('2026-09-11', new Date(2027, 8, 11, 10, 5, 0));
+assert.strictEqual(yearLater.years, 1);
+assert.strictEqual(yearLater.months, 0);
+assert.strictEqual(yearLater.days, 0);
+assert.strictEqual(yearLater.headline, '1 год');
 
 // Склонения
-assert.strictEqual(H.plural(1, 'день', 'дня', 'дней'), 'день');
-assert.strictEqual(H.plural(2, 'день', 'дня', 'дней'), 'дня');
-assert.strictEqual(H.plural(11, 'день', 'дня', 'дней'), 'дней');
-assert.strictEqual(H.plural(21, 'день', 'дня', 'дней'), 'день');
+assert.strictEqual(G.plural(1, 'день', 'дня', 'дней'), 'день');
+assert.strictEqual(G.plural(2, 'день', 'дня', 'дней'), 'дня');
+assert.strictEqual(G.plural(11, 'день', 'дня', 'дней'), 'дней');
+assert.strictEqual(G.plural(21, 'день', 'дня', 'дней'), 'день');
+assert.strictEqual(G.plural(3, 'месяц', 'месяца', 'месяцев'), 'месяца');
 
-// Фраза дня на французском
-const list = [{ fr: 'A' }, { fr: 'B' }, { fr: 'C' }];
-const d1 = H.getDailyFrench(list, new Date(2027, 0, 1));
-const d2 = H.getDailyFrench(list, new Date(2027, 0, 1));
-const d3 = H.getDailyFrench(list, new Date(2027, 0, 2));
-assert.strictEqual(d1.fr, d2.fr);
-assert.notStrictEqual(d1.fr, d3.fr);
+// Строгий контроль доступа: только Кирилл и Лиза (@cherby0)
+const cfgAccess = { kirillId: 5216996562, kirillUsername: 'noignore1', lizaUsername: 'cherby0' };
+assert.deepStrictEqual(
+  G.evaluateAccess({ tgUser: { id: 5216996562, username: 'NoIgnore1' }, cfgAccess, hasKey: false, isLocal: false }),
+  { allowed: true, role: 'kirill' },
+);
+assert.deepStrictEqual(
+  G.evaluateAccess({ tgUser: { id: 123456, username: 'Cherby0' }, cfgAccess, hasKey: false, isLocal: false }),
+  { allowed: true, role: 'liza' },
+);
+const stranger = G.evaluateAccess({ tgUser: { id: 999999, username: 'random_person' }, cfgAccess, hasKey: true, isLocal: false });
+assert.strictEqual(stranger.allowed, false);
+assert.strictEqual(stranger.reason, 'not_allowed');
 
-console.log('✓ все тесты хаба пройдены');
+const bareWeb = G.evaluateAccess({ tgUser: null, cfgAccess, hasKey: false, isLocal: false });
+assert.strictEqual(bareWeb.allowed, false);
+assert.strictEqual(bareWeb.reason, 'telegram_only');
+
+const keyWeb = G.evaluateAccess({ tgUser: null, cfgAccess, hasKey: true, isLocal: false, roleHint: 'kirill' });
+assert.deepStrictEqual(keyWeb, { allowed: true, role: 'kirill' });
+
+// Вопрос дня и фраза дня стабильны в пределах суток и меняются на следующий день
+const qList = ['Q1', 'Q2', 'Q3'];
+assert.strictEqual(H.getDailyQuestion(qList, new Date(2027, 0, 1)), H.getDailyQuestion(qList, new Date(2027, 0, 1)));
+assert.notStrictEqual(H.getDailyQuestion(qList, new Date(2027, 0, 1)), H.getDailyQuestion(qList, new Date(2027, 0, 2)));
+
+const frList = [{ fr: 'A' }, { fr: 'B' }, { fr: 'C' }];
+assert.strictEqual(H.getDailyFrench(frList, new Date(2027, 0, 1)).fr, H.getDailyFrench(frList, new Date(2027, 0, 1)).fr);
+assert.notStrictEqual(H.getDailyFrench(frList, new Date(2027, 0, 1)).fr, H.getDailyFrench(frList, new Date(2027, 0, 2)).fr);
+
+console.log('✓ все тесты хаба, таймера и доступа пройдены');

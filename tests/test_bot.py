@@ -1,4 +1,5 @@
 # Запуск: python -m unittest discover -s tests -v
+import base64
 import hashlib
 import hmac
 import json
@@ -20,6 +21,14 @@ def make_cfg(**kw):
     base = dict(token="1:abc", app_url="https://x.netlify.app", app_link="https://t.me/b/liza", admin_id=777)
     base.update(kw)
     return bot.Config(**base)
+
+
+def sign_init_data(user_dict: dict, bot_token: str) -> str:
+    pairs = {"auth_date": "1700000000", "user": json.dumps(user_dict)}
+    check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    h = hmac.new(secret, check.encode("utf-8"), hashlib.sha256).hexdigest()
+    return urllib.parse.urlencode({**pairs, "hash": h})
 
 
 class BotLogicTests(unittest.TestCase):
@@ -49,11 +58,12 @@ class BotLogicTests(unittest.TestCase):
     def test_env_and_bad_config(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / ".env"
-            p.write_text('BOT_TOKEN=1:abc\nAPP_URL="https://a.app"\nADMIN_ID=5216996562\n', encoding="utf-8")
+            p.write_text('BOT_TOKEN=1:abc\nAPP_URL="https://a.app"\nADMIN_ID=5216996562\nALLOWED_USERNAMES=noignore1,cherby0\n', encoding="utf-8")
             cfg = bot.Config.from_env(bot.load_env(p))
         self.assertEqual(cfg.admin_id, 5216996562)
         self.assertTrue(cfg.is_admin(5216996562))
         self.assertFalse(cfg.is_admin(999))
+        self.assertIn("cherby0", cfg.allowed_usernames)
         with self.assertRaises(SystemExit):
             bot.Config.from_env({"BOT_TOKEN": "x", "APP_URL": "https://a"})
 
@@ -62,11 +72,67 @@ class DatabaseAndApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = db_mod.LoveDB(Path(self.tmp.name) / "test.db")
+        self._orig_avatars = server.AVATARS_DIR
+        server.AVATARS_DIR = Path(self.tmp.name) / "avatars"
 
     def tearDown(self):
+        server.AVATARS_DIR = self._orig_avatars
         self.tmp.cleanup()
 
-    def test_db_wishes_coupons_genshin_french(self):
+    def test_default_start_date_and_empty_upgrade(self):
+        self.assertEqual(self.db.get_kv("start_date"), "2026-09-11")
+        # Проверяем, что пустая строка в старой БД обновляется при повторной инициализации
+        self.db.set_kv("start_date", "")
+        db2 = db_mod.LoveDB(self.db.path)
+        self.assertEqual(db2.get_kv("start_date"), "2026-09-11")
+
+    def test_strict_two_person_role_resolution(self):
+        allow_ids = {5216996562}
+        allow_names = {"noignore1", "cherby0"}
+        self.assertEqual(
+            server.resolve_user_role({"id": 5216996562, "username": "NoIgnore1"}, 5216996562, allow_ids, allow_names, self.db),
+            "kirill",
+        )
+        self.assertEqual(
+            server.resolve_user_role({"id": 8888, "username": "Cherby0", "first_name": "Лиза"}, 5216996562, allow_ids, allow_names, self.db),
+            "liza",
+        )
+        # ID Лизы должен сохраниться в БД, чтобы она пускалась даже при смене username
+        self.assertEqual(self.db.get_kv("liza_id"), "8888")
+        self.assertEqual(
+            server.resolve_user_role({"id": 8888, "username": "renamed"}, 5216996562, allow_ids, allow_names, self.db),
+            "liza",
+        )
+        # Посторонний -> None
+        self.assertIsNone(
+            server.resolve_user_role({"id": 12345, "username": "stranger"}, 5216996562, allow_ids, allow_names, self.db)
+        )
+
+    def test_blind_reveal_daily_question_and_doodles(self):
+        # Сначала отвечает Лиза — Кирилл не видит её ответ, пока сам не ответит
+        d_liza = self.db.save_daily_answer("2027-01-01", "liza", "О чём мечтаешь?", "Улететь в Париж", 888, "Лиза")
+        self.assertFalse(d_liza["both_answered"])
+        self.assertEqual(d_liza["my_answer"], "Улететь в Париж")
+        self.assertEqual(d_liza["other_answer"], "")
+
+        view_kirill_before = self.db.get_daily_answers("2027-01-01", viewer_role="kirill")
+        self.assertFalse(view_kirill_before["both_answered"])
+        self.assertTrue(view_kirill_before["other_answered"])
+        self.assertEqual(view_kirill_before["other_answer"], "")
+
+        # Отвечает Кирилл — оба ответа раскрываются!
+        d_kirill = self.db.save_daily_answer("2027-01-01", "kirill", "О чём мечтаешь?", "Готовить завтрак вместе", 5216996562, "Кирилл")
+        self.assertTrue(d_kirill["both_answered"])
+        self.assertEqual(d_kirill["other_answer"], "Улететь в Париж")
+        self.assertEqual(d_kirill["my_answer"], "Готовить завтрак вместе")
+
+        # Общий холст (рисунки)
+        png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+        dod = self.db.add_doodle("liza", "Лиза", png, "сердечко")
+        self.assertEqual(dod["caption"], "сердечко")
+        self.assertEqual(len(self.db.list_doodles()), 1)
+
+    def test_db_wishes_coupons_genshin_french_and_admin_views(self):
         w = self.db.add_wish("Хочу круассан в Париже", 101, "Лиза")
         self.assertEqual(w["status"], "new")
         self.db.reply_wish(w["id"], "Полетим обязательно!")
@@ -86,25 +152,24 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.assertEqual(favs, [0])
         self.assertEqual(self.db.add_hug(2, 101, "Лиза"), 2)
 
-        # Новые сущности Хаба: настроение, свидания, моменты, дата начала
-        m = self.db.add_mood("miss", "🥺 Скучаю по тебе", "приезжай скорее", 101, "Лиза")
+        self.db.set_status("kirill", "warm", "Спокойно", "думаю о тебе", 777, "Кирилл")
+        m = self.db.add_mood("miss", "Скучаю", "приезжай скорее", 101, "Лиза")
         self.assertEqual(m["mood_id"], "miss")
-        d = self.db.add_date("Пикник в парке", "С круассанами", "🥐", "Лиза", "want")
+        d = self.db.add_date("Пикник в парке", "С круассанами", "🥐", "Лиза", "want", "walk")
         self.db.set_date_status(d["id"], "done")
-        mem = self.db.add_memory("Первый снег 2026", "Было волшебно", "Ноябрь 2026", "❄️", "Лиза")
+        mem = self.db.add_memory("Первый снег 2026", "Было волшебно", "Ноябрь 2026", "•", "Лиза")
         self.assertEqual(mem["title"], "Первый снег 2026")
-        self.db.set_kv("start_date", "2026-04-12")
 
-        st = self.db.get_public_state()
+        st = self.db.get_public_state("liza")
         self.assertEqual(st["hugs"], 2)
-        self.assertEqual(st["start_date"], "2026-04-12")
-        self.assertEqual(st["last_mood"]["mood_id"], "miss")
+        self.assertEqual(st["statuses"]["kirill"]["mood_id"], "warm")
+        self.assertEqual(st["statuses"]["liza"]["mood_id"], "miss")
         self.assertEqual(st["wishes"][0]["admin_reply"], "Полетим обязательно!")
         self.assertTrue(any(c["title"] == "Массаж" and c["status"] == "active" for c in st["coupons"]))
         self.assertTrue(any(x["title"] == "Пикник в парке" and x["status"] == "done" for x in st["dates"]))
         self.assertTrue(any(x["title"] == "Первый снег 2026" for x in st["memories"]))
 
-        # Проверяем вьюхи админки без ошибок
+        # Админка рендерится без ошибок
         self.assertIn("Админ нашей любви", bot.build_admin_home(self.db, "https://x", True)["text"])
         self.assertIn("круассан", bot.build_wishes_view(self.db)["text"])
         self.assertIn("Массаж", bot.build_coupons_view(self.db)["text"])
@@ -112,47 +177,82 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.assertIn("Первый снег 2026", bot.build_memories_view(self.db)["text"])
         self.assertIn("Фонтейн", bot.build_events_view(self.db)["text"])
 
-    def test_http_api_and_notifications(self):
+    def test_http_api_access_control_avatars_and_two_way_notifications(self):
         notified = []
-        srv = server.start_api_server(0, self.db, "secret_k", "1:tok", 777, lambda txt, kb: notified.append((txt, kb)))
+        tok = "1:tok_secret"
+        srv = server.start_api_server(
+            0, self.db, "secret_k", tok, 5216996562,
+            lambda txt, kb, target=None: notified.append((txt, kb, target)),
+            allowed_ids={5216996562},
+            allowed_usernames={"noignore1", "cherby0"},
+        )
         port = srv.server_address[1]
         try:
-            # Без ключа -> 403
+            # 1. Без ключа -> 403
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5)
             self.assertEqual(ctx.exception.code, 403)
 
-            # Отправка желания -> сохранение в БД + уведомление админу с кнопками!
-            req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/event",
-                data=json.dumps({"type": "wish", "payload": {"text": "Увидеть море"}, "key": "secret_k"}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+            # 2. Посторонний Telegram-пользователь с валидной подписью initData -> всё равно 403!
+            stranger_init = sign_init_data({"id": 99999, "username": "evil_stranger"}, tok)
+            req_stranger = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/state",
+                headers={"X-Telegram-Init-Data": stranger_init},
             )
-            with urllib.request.urlopen(req, timeout=5) as r:
-                res = json.loads(r.read().decode("utf-8"))
-            self.assertTrue(res["ok"])
-            self.assertEqual(res["wish"]["text"], "Увидеть море")
-            self.assertEqual(len(notified), 1)
-            self.assertIn("Увидеть море", notified[0][0])
-            self.assertIsNotNone(notified[0][1])
+            with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                urllib.request.urlopen(req_stranger, timeout=5)
+            self.assertEqual(ctx2.exception.code, 403)
 
-            # Получение состояния
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state?k=secret_k", timeout=5) as r:
-                st = json.loads(r.read().decode("utf-8"))
-            self.assertTrue(st["ok"])
-            self.assertEqual(st["state"]["wishes"][0]["text"], "Увидеть море")
+            # 3. Лиза (@cherby0) с валидным initData -> 200, role='liza', liza_id сохраняется
+            liza_init = sign_init_data({"id": 4444, "username": "cherby0", "first_name": "Лиза"}, tok)
+            req_liza = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/state",
+                headers={"X-Telegram-Init-Data": liza_init},
+            )
+            with urllib.request.urlopen(req_liza, timeout=5) as r:
+                st_liza = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(st_liza["ok"])
+            self.assertEqual(st_liza["role"], "liza")
+            self.assertEqual(self.db.get_kv("liza_id"), "4444")
+
+            # 4. Двусторонний жест: Кирилл отправляет прикосновение -> уведомление уходит Лизе (4444)!
+            kirill_init = sign_init_data({"id": 5216996562, "username": "NoIgnore1", "first_name": "Кирилл"}, tok)
+            req_gest = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/event",
+                data=json.dumps({"type": "gesture", "payload": {"label": "Обнять"}}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Telegram-Init-Data": kirill_init},
+            )
+            with urllib.request.urlopen(req_gest, timeout=5) as r:
+                res_g = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(res_g["ok"])
+            self.assertEqual(notified[-1][2], 4444)
+
+            # 5. Загрузка аватарки и проверка её отдачи (200 с ключом, 403 без ключа)
+            fake_jpg = b"\xff\xd8\xff\xe0TESTJPEG"
+            data_url = "data:image/jpeg;base64," + base64.b64encode(fake_jpg).decode("ascii")
+            req_av = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/event",
+                data=json.dumps({"type": "avatar_upload", "payload": {"role": "kirill", "image": data_url}}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Telegram-Init-Data": kirill_init},
+            )
+            with urllib.request.urlopen(req_av, timeout=5) as r:
+                res_av = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(res_av["ok"])
+            self.assertTrue(res_av["ver"])
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx3:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/avatar/kirill", timeout=5)
+            self.assertEqual(ctx3.exception.code, 403)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/avatar/kirill?k=secret_k", timeout=5) as r:
+                self.assertEqual(r.read(), fake_jpg)
         finally:
             srv.shutdown()
             srv.server_close()
 
     def test_telegram_init_data_hmac(self):
         token = "123:test_secret"
-        user_json = json.dumps({"id": 555, "first_name": "Liza"})
-        pairs = {"auth_date": "1700000000", "user": user_json}
-        check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
-        secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
-        h = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-        init_data = urllib.parse.urlencode({**pairs, "hash": h})
+        init_data = sign_init_data({"id": 555, "first_name": "Liza"}, token)
         user = server.verify_telegram_init_data(init_data, token)
         self.assertEqual(user["id"], 555)
         self.assertIsNone(server.verify_telegram_init_data(init_data + "bad", token))

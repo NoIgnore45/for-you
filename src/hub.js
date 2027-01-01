@@ -1,7 +1,12 @@
 /**
- * Повседневный центр отношений «Наш мир» (4 вкладки: Сегодня · Планы · Моменты · Уют).
- * Только то, что приятно и полезно открывать каждый день;
- * праздничные «🎄 Итоги 2026» со всеми 9 открытками открываются отдельной главой.
+ * Закрытое пространство для двоих — Кирилл и Лиза.
+ * Чистый редакционный минимализм + живые двусторонние взаимодействия:
+ *   • Двое (живые аватарки и статусы обоих)
+ *   • Вопрос дня (слепое раскрытие — ответы видны, когда ответили оба)
+ *   • Прикосновения (Обнять · Поцеловать · Думаю о тебе · Скучаю)
+ *   • Общий холст для мини-рисунков
+ *   • Планы (Желания · Купоны · Свидания + «Решить за нас»)
+ *   • Хроника (от 11 сентября 2026) + Уют (поддержка, французский, Геншин 5★, загрузка аватарок)
  */
 (function (root, factory) {
   const api = factory();
@@ -17,8 +22,25 @@
   const ST_HUGS = 'liza_hugs_v1';
   const ST_FRENCH = 'liza_french_v1';
   const ST_GENSHIN = 'liza_genshin_v1';
+  const ST_DOODLES = 'liza_doodles_v1';
+  const ST_DAILY = 'liza_daily_v1';
 
   let activeApplier = null;
+
+  /* ---------- Тонкие 1.5px SVG-иконки (вместо спама эмодзи) ---------- */
+  const ICO = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>',
+    plans: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.4L20 10l-4.5 3.6 1.4 5.9L12 16.3 7.1 19.5l1.4-5.9L4 10l5.8-1.6z"/></svg>',
+    together: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    cozy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.7-9.2-9.2C1.5 7.8 4 4.5 7.5 4.5c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 3.5 0 6 3.3 4.7 6.8-1.7 4.5-9.2 9.2-9.2 9.2z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  };
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -43,36 +65,27 @@
     } catch (e) { /* noop */ }
   }
 
+  function todayKey(nowDate) {
+    const d = nowDate || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function getGreeting(hour, name) {
     const n = name || 'Лиза';
-    if (hour >= 5 && hour < 12) return `Bonjour, ${n} ☀️`;
-    if (hour >= 12 && hour < 18) return `Coucou, mon étoile ✨`;
-    if (hour >= 18 && hour < 23) return `Bonsoir, mon cœur 🌙`;
-    return `Bonne nuit, ${n} 💫`;
+    if (hour >= 5 && hour < 12) return `Bonjour, ${n}`;
+    if (hour >= 12 && hour < 18) return `Coucou, ${n}`;
+    if (hour >= 18 && hour < 23) return `Bonsoir, ${n}`;
+    return `Bonne nuit, ${n}`;
   }
 
-  function plural(n, one, few, many) {
-    const m10 = n % 10, m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-  }
-
-  function formatTogether(dateStr, nowDate) {
-    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const start = new Date(y, m - 1, d, 0, 0, 0);
-    const now = nowDate || new Date();
-    const diffMs = Math.max(0, now.getTime() - start.getTime());
-    const days = Math.floor(diffMs / 86400000);
-    const hours = Math.floor((diffMs % 86400000) / 3600000);
-    const mins = Math.floor((diffMs % 3600000) / 60000);
-    return {
-      days,
-      hours,
-      mins,
-      label: `${days} ${plural(days, 'день', 'дня', 'дней')} · ${hours} ч · ${mins} мин`,
-    };
+  function getDailyQuestion(questions, nowDate) {
+    if (!questions || !questions.length) return '';
+    const d = nowDate || new Date();
+    const dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    return questions[Math.abs(dayNum) % questions.length];
   }
 
   function getDailyFrench(items, nowDate) {
@@ -82,48 +95,90 @@
     return items[Math.abs(dayNum) % items.length];
   }
 
-  function init() {
+  /** Сжимает выбранное фото в квадратную JPEG-аватарку 256×256 */
+  function fileToAvatarDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read_failed'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('img_failed'));
+        img.onload = () => {
+          const size = 256;
+          const c = document.createElement('canvas');
+          c.width = c.height = size;
+          const g = c.getContext('2d');
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function init(accessInfo) {
     const CFG = window.LOVE_CONFIG || {};
     const Cards = window.LoveCards;
     const Api = window.LoveApi;
     const Scene = window.LoveScene;
+    const Gate = window.LoveGate;
 
     const rootEl = document.getElementById('hub');
     const contentEl = document.getElementById('hub-content');
     const navEl = document.getElementById('hub-nav');
     const recapPill = document.getElementById('hub-recap-pill');
+    const brandBtn = document.getElementById('hub-brand-btn');
     if (!rootEl || !contentEl || !navEl) return;
 
     const frCard = (CFG.cards || []).find((c) => c.type === 'french') || { items: [] };
     const gCard = (CFG.cards || []).find((c) => c.type === 'genshin') || { items: [] };
     const comfortCard = (CFG.cards || []).find((c) => c.type === 'comfort') || { items: [] };
+    const dailyItem = getDailyFrench(frCard.items);
+    const initFrIdx = dailyItem ? Math.max(0, frCard.items.indexOf(dailyItem)) : 0;
 
     const params = new URLSearchParams(location.search);
     const initTab = params.get('tab') || 'home';
     const initSub = params.get('sub') || 'wishes';
-
-    const dailyItem = getDailyFrench(frCard.items);
-    const initFrIdx = dailyItem ? Math.max(0, frCard.items.indexOf(dailyItem)) : 0;
+    const dk = todayKey();
+    const todayQuestion = getDailyQuestion(CFG.dailyQuestions);
 
     const state = {
-      tab: ['home', 'plans', 'moments', 'cozy'].includes(initTab) ? initTab : 'home',
+      role: (accessInfo && accessInfo.role) || 'liza',
+      tab: ['home', 'plans', 'together', 'cozy'].includes(initTab) ? initTab : 'home',
       planSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
       adminNote: '',
-      startDate: CFG.startDate || '',
-      lastMood: null,
-      moodReply: '',
-      moodNoteDraft: '',
+      noteEditOpen: false,
+      noteDraft: '',
+      startDate: CFG.startDate || '2026-09-11',
+      avatars: { kirill: '', liza: '' },
+      localAvatars: { kirill: '', liza: '' },
+      statuses: {},
+      statusNoteDraft: '',
+      gestureToast: '',
+      daily: readStore(ST_DAILY, { day_key: dk, both_answered: false, my_answer: '', other_answered: false, other_answer: '' }),
+      dailyDraft: '',
+      doodles: readStore(ST_DOODLES, []),
+      doodleCaption: '',
+      doodleColor: '#f3efe8',
       wishes: readStore(ST_WISHES, []),
       wishDraft: '',
       wishSent: false,
       coupons: readStore(ST_COUPONS, CFG.defaultCoupons || []),
       dates: readStore(ST_DATES, CFG.defaultDates || []),
+      dateFilter: 'all',
+      pickedDate: null,
+      picking: false,
       dateFormOpen: false,
       dateDraftTitle: '',
       dateDraftDesc: '',
+      dateDraftCat: 'home',
       memories: readStore(ST_MEMORIES, CFG.defaultMemories || []),
       memFormOpen: false,
-      memDraftDate: '2027',
+      memDraftDate: 'Январь 2027',
       memDraftTitle: '',
       memDraftText: '',
       hugs: Number(readStore(ST_HUGS, 0)) || 0,
@@ -135,26 +190,44 @@
       comfortIdx: 0,
     };
 
+    if (state.daily.day_key !== dk) {
+      state.daily = { day_key: dk, both_answered: false, my_answer: '', other_answered: false, other_answer: '' };
+    }
+
+    // Состояние живого холста рисования (сохраняется между перерисовками вкладки «Вместе»)
+    let strokes = [];
+
+    function myName() { return state.role === 'kirill' ? (CFG.names.kirill || 'Кирилл') : (CFG.names.liza || 'Лиза'); }
+    function otherName() { return state.role === 'kirill' ? (CFG.names.liza || 'Лиза') : (CFG.names.kirill || 'Кирилл'); }
+
+    function avatarHtml(role, cls) {
+      const names = CFG.names || { kirill: 'Кирилл', liza: 'Лиза' };
+      const letter = (names[role] || role)[0].toUpperCase();
+      const localUrl = state.localAvatars[role];
+      const serverUrl = state.avatars[role] && Api ? Api.avatarUrl(role, state.avatars[role]) : '';
+      const src = localUrl || serverUrl;
+      return `<div class="av ${cls || ''}">${src ? `<img src="${esc(src)}" alt="${esc(names[role])}" onerror="this.parentNode.innerHTML='<span>${letter}</span>'">` : `<span>${letter}</span>`}</div>`;
+    }
+
     function spark(ev, kind, power) {
       if (!Scene || !Scene.burst) return;
       let x = window.innerWidth / 2;
       let y = window.innerHeight / 2;
-      if (ev && typeof ev.clientX === 'number' && ev.clientX > 0) {
-        x = ev.clientX;
-        y = ev.clientY;
-      }
-      Scene.burst(x, y, kind || 'gold', power || 1);
+      if (ev && typeof ev.clientX === 'number' && ev.clientX > 0) { x = ev.clientX; y = ev.clientY; }
+      Scene.burst(x, y, kind || 'gold', power || 0.8);
     }
 
-    function haptic(kind) {
-      if (Scene && Scene.haptic) Scene.haptic(kind || 'light');
-    }
+    function haptic(kind) { if (Scene && Scene.haptic) Scene.haptic(kind || 'light'); }
 
     function applyServerState(st) {
       if (!st) return;
+      if (st.forbidden && Gate) { Gate.showLock('not_allowed'); return; }
+      if (st.role) state.role = st.role;
       if (typeof st.admin_note === 'string') state.adminNote = st.admin_note;
       if (typeof st.start_date === 'string' && st.start_date) state.startDate = st.start_date;
-      if (st.last_mood) state.lastMood = st.last_mood;
+      if (st.statuses && typeof st.statuses === 'object') state.statuses = st.statuses;
+      if (st.daily && st.daily.day_key === dk) { state.daily = st.daily; writeStore(ST_DAILY, st.daily); }
+      if (Array.isArray(st.doodles)) { state.doodles = st.doodles; writeStore(ST_DOODLES, st.doodles); }
       if (Array.isArray(st.wishes)) { state.wishes = st.wishes; writeStore(ST_WISHES, st.wishes); }
       if (Array.isArray(st.coupons) && st.coupons.length) { state.coupons = st.coupons; writeStore(ST_COUPONS, st.coupons); }
       if (Array.isArray(st.dates) && st.dates.length) { state.dates = st.dates; writeStore(ST_DATES, st.dates); }
@@ -162,6 +235,10 @@
       if (typeof st.hugs === 'number' && st.hugs >= state.hugs) { state.hugs = st.hugs; writeStore(ST_HUGS, st.hugs); }
       if (Array.isArray(st.french_favs)) { state.frenchFavs = st.french_favs; writeStore(ST_FRENCH, st.french_favs); }
       if (Array.isArray(st.genshin_pulled)) { state.genshinPulled = st.genshin_pulled; writeStore(ST_GENSHIN, st.genshin_pulled); }
+      if (st.avatars && typeof st.avatars === 'object') {
+        state.avatars = st.avatars;
+        if (Gate && Gate.applySplashAvatars) Gate.applySplashAvatars(st.avatars, Api);
+      }
       if (Scene && Scene.applyDeckState) Scene.applyDeckState(st);
       render();
     }
@@ -170,71 +247,144 @@
     function sendEvent(type, payload, opts) {
       if (!Api) return Promise.resolve(null);
       return Api.sendEvent(type, payload, opts).then((res) => {
+        if (res && res.forbidden && Gate) { Gate.showLock('not_allowed'); return null; }
         if (res && res.state) applyServerState(res.state);
         return res;
       });
     }
 
-    /* ---------------- 4 повседневные вкладки ---------------- */
+    /* ---------------- 4 чистые вкладки без нейрослопа ---------------- */
 
     function renderHome() {
-      const greeting = getGreeting(new Date().getHours(), CFG.herName);
-      const together = formatTogether(state.startDate);
+      const greeting = getGreeting(new Date().getHours(), myName());
+      const cal = Gate ? Gate.calcCalendarTogether(state.startDate) : null;
       const noteText = state.adminNote || CFG.defaultNote || '';
-      const moods = CFG.moods || [];
-      const curMoodId = state.lastMood && state.lastMood.mood_id;
+      const stK = state.statuses.kirill;
+      const stL = state.statuses.liza;
+      const mySt = state.statuses[state.role];
+      const latestDoodle = state.doodles[0] || null;
+      const d = state.daily;
 
       return `
         <section class="hub-section fade-in">
-          <div class="hero-greet">
-            <h1 class="greet-title">${esc(greeting)}</h1>
-            <div class="together-pill" id="together-counter">
-              ${together
-                ? `❤️ мы вместе: <b>${esc(together.label)}</b>`
-                : '❤️ каждый день с тобой — любимый'}
+          <div class="editorial-hero">
+            <h1 class="serif-title">${esc(greeting)}</h1>
+            ${cal ? `<div class="hero-counter" id="together-counter"><span>${esc(cal.headline)}</span><span class="dot-sep">·</span><span class="mono-dim">${esc(cal.since)}</span></div>` : ''}
+          </div>
+
+          <!-- Двое: живые статусы обоих с аватарками -->
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label">Сейчас</span>
+              <span class="hint-sm">обнови свой статус</span>
             </div>
-          </div>
-
-          <div class="glass-card note-card">
-            <div class="gc-eyebrow">💌 ДЛЯ ТЕБЯ СЕГОДНЯ</div>
-            <p class="note-text">${esc(noteText)}</p>
-          </div>
-
-          <div class="glass-card mood-card">
-            <div class="gc-eyebrow rose">🎭 КАК ТЫ СЕЙЧАС?</div>
-            <p class="gc-sub">Выбери своё настроение на сегодня</p>
-            <div class="mood-grid">
-              ${moods.map((m) => `
-                <button type="button" class="mood-chip${curMoodId === m.id ? ' active' : ''}" data-hub="pick-mood" data-id="${esc(m.id)}">
-                  <span class="mc-ico">${esc(m.icon)}</span>
-                  <span class="mc-lbl">${esc(m.label)}</span>
-                </button>
+            <div class="pair-grid">
+              <div class="pair-person${state.role === 'kirill' ? ' me' : ''}">
+                ${avatarHtml('kirill', 'av-md')}
+                <div class="pp-info">
+                  <div class="pp-name">${esc(CFG.names.kirill || 'Кирилл')}</div>
+                  <div class="pp-status">${stK ? esc(stK.mood_label) : 'рядом'}</div>
+                  ${stK && stK.note ? `<div class="pp-note">«${esc(stK.note)}»</div>` : ''}
+                </div>
+              </div>
+              <div class="pair-person${state.role === 'liza' ? ' me' : ''}">
+                ${avatarHtml('liza', 'av-md')}
+                <div class="pp-info">
+                  <div class="pp-name">${esc(CFG.names.liza || 'Лиза')}</div>
+                  <div class="pp-status">${stL ? esc(stL.mood_label) : 'рядом'}</div>
+                  ${stL && stL.note ? `<div class="pp-note">«${esc(stL.note)}»</div>` : ''}
+                </div>
+              </div>
+            </div>
+            <div class="chip-row">
+              ${(CFG.moods || []).map((m) => `
+                <button type="button" class="pill${mySt && mySt.mood_id === m.id ? ' on' : ''}" data-hub="pick-mood" data-id="${esc(m.id)}">${esc(m.label)}</button>
               `).join('')}
             </div>
-            <input type="text" class="hub-input compact" data-bind="moodNoteDraft" maxlength="120"
-              placeholder="пара слов о том, как проходит день…" value="${esc(state.moodNoteDraft)}">
-            ${state.moodReply ? `<div class="mood-reply">${esc(state.moodReply)}</div>` : ''}
+            <input type="text" class="field subtle" data-bind="statusNoteDraft" maxlength="100"
+              placeholder="короткая строка к статусу…" value="${esc(state.statusNoteDraft)}">
           </div>
 
-          <div class="quick-row">
-            <button type="button" class="quick-tile" data-hub="quick-hug">
-              <span class="qt-ico">❤️</span>
-              <span class="qt-txt"><b>Послать тепло</b><small>объятий: ${state.hugs}</small></span>
-            </button>
-            <button type="button" class="quick-tile" data-hub="goto-plan" data-sub="wishes">
-              <span class="qt-ico">🌠</span>
-              <span class="qt-txt"><b>Мои желания</b><small>сохранено: ${state.wishes.length}</small></span>
-            </button>
-          </div>
-
-          <div class="glass-card recap-hero">
-            <div class="recap-hero-glow" aria-hidden="true"></div>
-            <div class="recap-hero-body">
-              <div class="gc-eyebrow gold">🎄 ИТОГИ 2026 ГОДА</div>
-              <h2 class="recap-hero-title">Новогодняя сказка и открытки</h2>
-              <p class="recap-hero-sub">Ёлка из слов, золотая спираль и все 9 памятных карточек 2026 года</p>
-              <button type="button" class="btn-primary" data-hub="open-recap">▶ Открыть «Итоги 2026»</button>
+          <!-- Записка дня -->
+          <div class="card card-paper">
+            <div class="card-head-row">
+              <span class="label accent">Записка дня</span>
+              ${state.role === 'kirill' ? `<button type="button" class="icon-btn" data-hub="toggle-note-edit" aria-label="Изменить">${ICO.edit}</button>` : ''}
             </div>
+            ${state.noteEditOpen ? `
+              <div class="stack-sm">
+                <input type="text" class="field" data-bind="noteDraft" maxlength="240" placeholder="напиши пару тёплых строк…" value="${esc(state.noteDraft)}">
+                <button type="button" class="btn-accent" data-hub="save-note">Сохранить записку</button>
+              </div>
+            ` : `<p class="editorial-quote">${esc(noteText)}</p>`}
+          </div>
+
+          <!-- Вопрос дня для двоих (слепое раскрытие) -->
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label">Вопрос дня для двоих</span>
+              <span class="hint-sm">${d.both_answered ? 'открыто' : (d.my_answer ? 'ждём второй ответ' : 'отвечают оба')}</span>
+            </div>
+            <h2 class="q-title">${esc(todayQuestion)}</h2>
+            ${d.both_answered ? `
+              <div class="qa-reveal">
+                <div class="qa-ans">
+                  ${avatarHtml('kirill', 'av-xs')}
+                  <div><div class="qa-who">${esc(CFG.names.kirill)}</div><p>${esc(d.kirill_answer || d.my_answer)}</p></div>
+                </div>
+                <div class="qa-ans">
+                  ${avatarHtml('liza', 'av-xs')}
+                  <div><div class="qa-who">${esc(CFG.names.liza)}</div><p>${esc(d.liza_answer || d.other_answer)}</p></div>
+                </div>
+              </div>
+            ` : d.my_answer ? `
+              <div class="qa-sealed">
+                <div class="qa-mine">Твой ответ: «${esc(d.my_answer)}»</div>
+                <div class="qa-wait">Ответ ${state.role === 'kirill' ? 'Лизы' : 'Кирилла'} откроется сразу, как только оба ответят.</div>
+              </div>
+            ` : `
+              <div class="stack-sm">
+                <input type="text" class="field" data-bind="dailyDraft" maxlength="320" placeholder="твой честный ответ…" value="${esc(state.dailyDraft)}">
+                <button type="button" class="btn-accent" data-hub="send-daily">Сохранить ответ</button>
+              </div>
+            `}
+          </div>
+
+          <!-- Прикосновение (4 спокойных жеста) -->
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label rose">Прикосновение</span>
+              <span class="mono-dim">${state.hugs}</span>
+            </div>
+            <div class="gesture-grid">
+              ${(CFG.gestures || []).map((g) => `
+                <button type="button" class="gesture-btn" data-hub="gesture" data-label="${esc(g.label)}">${esc(g.label)}</button>
+              `).join('')}
+            </div>
+            ${state.gestureToast ? `<div class="soft-toast">${esc(state.gestureToast)}</div>` : ''}
+          </div>
+
+          ${latestDoodle ? `
+            <div class="card">
+              <div class="card-head-row">
+                <span class="label">Последний рисунок</span>
+                <button type="button" class="link-btn" data-hub="goto-tab" data-tab="together">нарисовать →</button>
+              </div>
+              <div class="doodle-frame">
+                <img src="${latestDoodle.image_data}" alt="Рисунок">
+              </div>
+              <div class="doodle-meta">${esc(latestDoodle.author)}${latestDoodle.caption ? ` · «${esc(latestDoodle.caption)}»` : ''}</div>
+            </div>
+          ` : ''}
+
+          <!-- Итоги 2026 (отдельная памятная глава со всеми 9 карточками) -->
+          <div class="card card-recap">
+            <div class="card-head-row">
+              <span class="label accent">Архив · 2026</span>
+            </div>
+            <h2 class="serif-sub">Итоги 2026 года</h2>
+            <p class="muted-p">Новогодняя открытка с ёлкой из слов и вся колода из 9 памятных карточек.</p>
+            <button type="button" class="btn-outline" data-hub="open-recap"><span class="btn-ico">${ICO.play}</span>Открыть «Итоги 2026»</button>
           </div>
         </section>
       `;
@@ -246,53 +396,53 @@
 
       if (sub === 'wishes') {
         inner = `
-          <div class="glass-card wish-panel">
-            <div class="wish-orb${state.wishSent ? ' sent' : ''}" aria-hidden="true"><div class="wish-flame"></div></div>
-            <h2 class="panel-title">Загадай желание</h2>
-            <p class="panel-sub">Напиши, чего хочется — пусть звёзды сохранят ✨</p>
+          <div class="card">
+            <span class="label accent">Желания</span>
+            <h2 class="serif-sub">Загадай желание</h2>
+            <p class="muted-p">Маленькие радости, подарки или мечты — пусть хранятся здесь.</p>
             ${state.wishSent ? `
-              <div class="wish-done">
-                <div class="wish-done-title">Желание улетело к звёздам ✨</div>
-                <p class="wish-done-text">Пусть оно обязательно сбудется.</p>
-                <button type="button" class="wish-again" data-hub="reset-wish">загадать ещё одно</button>
+              <div class="soft-done">
+                <p>Сохранено среди звёзд.</p>
+                <button type="button" class="link-btn" data-hub="reset-wish">добавить ещё одно</button>
               </div>
             ` : `
-              <div class="wish-form">
-                <input type="text" class="wish-input" data-bind="wishDraft" maxlength="200"
-                  placeholder="чего хочется прямо сейчас…" value="${esc(state.wishDraft)}">
-                <button type="button" class="btn-primary" data-hub="send-wish">✨ Отправить к звёздам</button>
+              <div class="stack-sm">
+                <input type="text" class="field" data-bind="wishDraft" maxlength="200" placeholder="чего хочется сейчас…" value="${esc(state.wishDraft)}">
+                <button type="button" class="btn-accent" data-hub="send-wish">Сохранить желание</button>
               </div>
             `}
           </div>
 
-          <div class="list-block">
-            <div class="list-head">Мои желания (${state.wishes.length})</div>
+          <div class="list-stack">
             ${state.wishes.length ? state.wishes.map((w) => `
-              <div class="wish-item${w.status === 'done' ? ' done' : ''}">
-                <div class="wish-item-row"><span>${w.status === 'done' ? '✅' : '✨'} ${esc(w.text)}</span></div>
-                ${w.admin_reply ? `<div class="wish-reply">💌 ${esc(w.admin_reply)}</div>` : ''}
+              <div class="list-row${w.status === 'done' ? ' done' : ''}">
+                <div class="lr-main">
+                  <div class="lr-title">${w.status === 'done' ? '<span class="done-mark">✓</span> ' : ''}${esc(w.text)}</div>
+                  ${w.admin_reply ? `<div class="lr-reply">${esc(w.admin_reply)}</div>` : ''}
+                </div>
+                ${state.role === 'kirill' && w.status !== 'done' && w.id ? `
+                  <button type="button" class="icon-btn" data-hub="mark-wish-done" data-id="${w.id}" aria-label="Исполнено">${ICO.check}</button>
+                ` : ''}
               </div>
-            `).join('') : '<div class="empty-hint">Здесь хранятся все твои желания ✨</div>'}
+            `).join('') : '<div class="empty-note">Список пока пуст</div>'}
           </div>
         `;
       } else if (sub === 'coupons') {
         inner = `
-          <div class="glass-card">
-            <div class="gc-eyebrow gold">🎟️ КУПОНЫ ДЛЯ ЛИЗЫ</div>
-            <p class="gc-sub">Выбирай любой, когда захочется</p>
-            <div class="coupon-list">
+          <div class="card">
+            <span class="label accent">Купоны</span>
+            <p class="muted-p">Выбирай любой, когда захочется.</p>
+            <div class="voucher-list">
               ${state.coupons.map((c) => {
                 const st = c.status || 'available';
-                const cls = st === 'done' ? ' done' : (st === 'active' ? ' used' : '');
-                const lbl = st === 'done' ? '★ исполнено' : (st === 'active' ? '✓ ждёт тебя' : 'взять');
+                const lbl = st === 'done' ? 'исполнено' : (st === 'active' ? 'ждёт тебя' : 'взять');
                 return `
-                  <button type="button" class="coupon${cls}" data-hub="toggle-coupon" data-id="${esc(c.id)}">
-                    <span class="coupon-ico">${esc(c.icon || '🎟️')}</span>
-                    <span class="coupon-info">
-                      <span class="coupon-name">${esc(c.title)}</span>
-                      <span class="coupon-desc">${esc(c.desc || '')}</span>
-                    </span>
-                    <span class="coupon-stamp">${lbl}</span>
+                  <button type="button" class="voucher st-${st}" data-hub="toggle-coupon" data-id="${esc(c.id)}">
+                    <div class="v-body">
+                      <div class="v-title">${esc(c.title)}</div>
+                      ${c.desc ? `<div class="v-desc">${esc(c.desc)}</div>` : ''}
+                    </div>
+                    <span class="v-tag">${lbl}</span>
                   </button>
                 `;
               }).join('')}
@@ -300,35 +450,55 @@
           </div>
         `;
       } else {
+        const cats = [['all', 'Все'], ['home', 'Дома'], ['walk', 'Прогулка'], ['games', 'Игры']];
+        const filtered = state.dates.filter((d) => state.dateFilter === 'all' || (d.category || 'any') === state.dateFilter);
         inner = `
-          <div class="glass-card">
-            <div class="row-between">
-              <div>
-                <div class="gc-eyebrow mint">🗺️ КОПИЛКА СВИДАНИЙ</div>
-                <p class="gc-sub">Отмечай, что хочется в ближайшее время, или добавляй свои идеи</p>
+          <!-- «Решить за нас» — выбор плана на вечер -->
+          <div class="card card-paper">
+            <div class="card-head-row">
+              <span class="label accent">Решить за нас</span>
+              <span class="hint-sm">план на вечер</span>
+            </div>
+            <div class="chip-row">
+              ${cats.map(([k, lbl]) => `<button type="button" class="pill${state.dateFilter === k ? ' on' : ''}" data-hub="date-filter" data-cat="${k}">${lbl}</button>`).join('')}
+            </div>
+            ${state.pickedDate ? `
+              <div class="picked-box${state.picking ? ' pulse-soft' : ''}">
+                <div class="pb-title">${esc(state.pickedDate.title)}</div>
+                ${state.pickedDate.desc ? `<div class="pb-desc">${esc(state.pickedDate.desc)}</div>` : ''}
               </div>
-              <button type="button" class="mini-add" data-hub="toggle-date-form">${state.dateFormOpen ? '✕' : '+ идея'}</button>
+              <div class="two-btns">
+                <button type="button" class="btn-outline" data-hub="pick-random"><span class="btn-ico">${ICO.shuffle}</span>Ещё вариант</button>
+                <button type="button" class="btn-accent" data-hub="confirm-picked">Договорились</button>
+              </div>
+            ` : `
+              <button type="button" class="btn-outline" data-hub="pick-random"><span class="btn-ico">${ICO.shuffle}</span>Выбрать случайно</button>
+            `}
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label">Копилка идей</span>
+              <button type="button" class="link-btn" data-hub="toggle-date-form">${state.dateFormOpen ? 'закрыть' : '+ добавить'}</button>
             </div>
             ${state.dateFormOpen ? `
-              <div class="inline-form">
-                <input type="text" class="hub-input" data-bind="dateDraftTitle" maxlength="90" placeholder="Куда сходим или чем займёмся…" value="${esc(state.dateDraftTitle)}">
-                <input type="text" class="hub-input" data-bind="dateDraftDesc" maxlength="140" placeholder="Детали (необязательно)…" value="${esc(state.dateDraftDesc)}">
-                <button type="button" class="btn-primary" data-hub="save-date">💞 Добавить в список</button>
+              <div class="stack-sm form-pad">
+                <input type="text" class="field" data-bind="dateDraftTitle" maxlength="90" placeholder="Куда сходим или чем займёмся…" value="${esc(state.dateDraftTitle)}">
+                <input type="text" class="field" data-bind="dateDraftDesc" maxlength="140" placeholder="Короткое описание…" value="${esc(state.dateDraftDesc)}">
+                <button type="button" class="btn-accent" data-hub="save-date">Добавить в список</button>
               </div>
             ` : ''}
-            <div class="date-list">
-              ${state.dates.map((d) => {
+            <div class="voucher-list">
+              ${filtered.map((d) => {
                 const st = d.status || 'idea';
-                const cls = st === 'done' ? ' done' : (st === 'want' ? ' want' : '');
-                const lbl = st === 'done' ? '✅ сбылось' : (st === 'want' ? '🔥 хочу скоро' : 'выбрать');
+                const lbl = st === 'done' ? 'сбылось' : (st === 'want' ? 'хочу скоро' : 'выбрать');
                 return `
-                  <button type="button" class="date-item${cls}" data-hub="toggle-date" data-id="${esc(d.id)}">
-                    <span class="date-ico">${esc(d.icon || '✨')}</span>
-                    <span class="date-info">
-                      <span class="date-name">${esc(d.title)}</span>
-                      ${d.desc ? `<span class="date-desc">${esc(d.desc)}</span>` : ''}
-                    </span>
-                    <span class="date-badge">${lbl}</span>
+                  <button type="button" class="voucher st-${st}" data-hub="toggle-date" data-id="${esc(d.id)}">
+                    <div class="v-body">
+                      <div class="v-title">${esc(d.title)}</div>
+                      ${d.desc ? `<div class="v-desc">${esc(d.desc)}</div>` : ''}
+                    </div>
+                    <span class="v-tag">${lbl}</span>
                   </button>
                 `;
               }).join('')}
@@ -339,44 +509,80 @@
 
       return `
         <section class="hub-section fade-in">
-          <div class="seg-bar">
-            <button type="button" class="seg-btn${sub === 'wishes' ? ' active' : ''}" data-hub="set-sub" data-sub="wishes">🌠 Желания</button>
-            <button type="button" class="seg-btn${sub === 'coupons' ? ' active' : ''}" data-hub="set-sub" data-sub="coupons">🎟️ Купоны</button>
-            <button type="button" class="seg-btn${sub === 'dates' ? ' active' : ''}" data-hub="set-sub" data-sub="dates">🗺️ Свидания</button>
+          <div class="seg-tabs">
+            <button type="button" class="seg-tab${sub === 'wishes' ? ' active' : ''}" data-hub="set-sub" data-sub="wishes">Желания</button>
+            <button type="button" class="seg-tab${sub === 'coupons' ? ' active' : ''}" data-hub="set-sub" data-sub="coupons">Купоны</button>
+            <button type="button" class="seg-tab${sub === 'dates' ? ' active' : ''}" data-hub="set-sub" data-sub="dates">Свидания</button>
           </div>
           ${inner}
         </section>
       `;
     }
 
-    function renderMomentsTab() {
+    function renderTogetherTab() {
+      const palette = ['#f3efe8', '#d6b889', '#d47488', '#7ec4a8', '#8cb4e8'];
       return `
         <section class="hub-section fade-in">
-          <div class="glass-card">
-            <div class="row-between">
-              <div>
-                <div class="gc-eyebrow rose">📖 ДНЕВНИК НАШИХ МОМЕНТОВ</div>
-                <p class="gc-sub">Сохраняй маленькие и большие события, чтобы перечитывать их позже</p>
+          <!-- Общий холст для рисунков -->
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label accent">Общий холст</span>
+              <span class="hint-sm">нарисуй что-нибудь друг другу</span>
+            </div>
+            <div class="sketch-wrap">
+              <canvas id="sketch-canvas" class="sketch-canvas" width="600" height="340"></canvas>
+            </div>
+            <div class="sketch-tools">
+              <div class="swatch-row">
+                ${palette.map((col) => `
+                  <button type="button" class="swatch${state.doodleColor === col ? ' on' : ''}" data-hub="sketch-color" data-color="${col}" style="background:${col}" aria-label="Цвет"></button>
+                `).join('')}
               </div>
-              <button type="button" class="mini-add" data-hub="toggle-mem-form">${state.memFormOpen ? '✕' : '+ момент'}</button>
+              <div class="sketch-btns">
+                <button type="button" class="link-btn" data-hub="sketch-undo">назад</button>
+                <button type="button" class="link-btn" data-hub="sketch-clear">очистить</button>
+              </div>
+            </div>
+            <div class="stack-sm">
+              <input type="text" class="field subtle" data-bind="doodleCaption" maxlength="80" placeholder="подпись к рисунку (необязательно)…" value="${esc(state.doodleCaption)}">
+              <button type="button" class="btn-accent" data-hub="sketch-save">Оставить на экране</button>
+            </div>
+          </div>
+
+          ${state.doodles.length ? `
+            <div class="card">
+              <span class="label">Галерея рисунков</span>
+              <div class="doodle-strip">
+                ${state.doodles.map((d) => `
+                  <div class="doodle-card">
+                    <img src="${d.image_data}" alt="Рисунок">
+                    <div class="dc-cap"><b>${esc(d.author)}</b>${d.caption ? ` · ${esc(d.caption)}` : ''}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Хроника моментов -->
+          <div class="card">
+            <div class="card-head-row">
+              <span class="label">Наша хроника</span>
+              <button type="button" class="link-btn" data-hub="toggle-mem-form">${state.memFormOpen ? 'закрыть' : '+ момент'}</button>
             </div>
             ${state.memFormOpen ? `
-              <div class="inline-form">
-                <input type="text" class="hub-input" data-bind="memDraftDate" maxlength="20" placeholder="Когда (например Январь 2027)…" value="${esc(state.memDraftDate)}">
-                <input type="text" class="hub-input" data-bind="memDraftTitle" maxlength="90" placeholder="Что случилось…" value="${esc(state.memDraftTitle)}">
-                <input type="text" class="hub-input" data-bind="memDraftText" maxlength="240" placeholder="Пара тёплых слов об этом дне…" value="${esc(state.memDraftText)}">
-                <button type="button" class="btn-primary" data-hub="save-mem">✨ Сохранить момент</button>
+              <div class="stack-sm form-pad">
+                <input type="text" class="field" data-bind="memDraftDate" maxlength="20" placeholder="Когда (например Январь 2027)…" value="${esc(state.memDraftDate)}">
+                <input type="text" class="field" data-bind="memDraftTitle" maxlength="90" placeholder="Заголовок момента…" value="${esc(state.memDraftTitle)}">
+                <input type="text" class="field" data-bind="memDraftText" maxlength="240" placeholder="Коротко о том дне…" value="${esc(state.memDraftText)}">
+                <button type="button" class="btn-accent" data-hub="save-mem">Сохранить в хронику</button>
               </div>
             ` : ''}
-            <div class="timeline">
+            <div class="chronicle">
               ${state.memories.map((m) => `
-                <div class="tl-item">
-                  <div class="tl-dot">${esc(m.icon || '✨')}</div>
-                  <div class="tl-body">
-                    <span class="tl-date">${esc(m.date_label || '2026')}</span>
-                    <div class="tl-title">${esc(m.title)}</div>
-                    ${m.text ? `<p class="tl-text">${esc(m.text)}</p>` : ''}
-                  </div>
+                <div class="ch-item">
+                  <div class="ch-date">${esc(m.date_label || '2026')}</div>
+                  <div class="ch-title">${esc(m.title)}</div>
+                  ${m.text ? `<p class="ch-text">${esc(m.text)}</p>` : ''}
                 </div>
               `).join('')}
             </div>
@@ -394,53 +600,113 @@
 
       return `
         <section class="hub-section fade-in">
-          <div class="glass-card">
-            <div class="gc-eyebrow rose">🌙 КОГДА НУЖНА ПОДДЕРЖКА</div>
-            <div class="cozy-quote">${esc(comfortText)}</div>
-            <button type="button" class="btn-primary" data-hub="next-comfort">🤍 Обнять словами</button>
+          <!-- Поддержка -->
+          <div class="card card-paper">
+            <span class="label rose">Если устала</span>
+            <p class="editorial-quote">${esc(comfortText)}</p>
+            <button type="button" class="btn-outline" data-hub="next-comfort">Другие слова</button>
           </div>
 
+          <!-- Французский -->
           ${frItem ? `
-            <div class="glass-card daily-fr">
-              <div class="gc-eyebrow gold">🥐 ФРАНЦУЗСКИЙ НА СЕГОДНЯ</div>
-              <div class="daily-fr-main">«${esc(frItem.fr)}»</div>
-              <div class="daily-fr-pron">[ ${esc(frItem.pron)} ]</div>
-              <div class="daily-fr-ru">${esc(frItem.ru)}</div>
-              <div class="french-actions cozy-fr-act">
-                <button type="button" class="card-cta french-fav${isFrFav ? ' on' : ''}" data-hub="fav-french">${isFrFav ? '♥ в любимых' : '♡ нравится'}</button>
-                <button type="button" class="card-ghost" data-hub="next-french">другая →</button>
+            <div class="card">
+              <div class="card-head-row">
+                <span class="label accent">Un peu de français</span>
+                <span class="mono-dim">${state.frenchIdx + 1}/${frCard.items.length}</span>
+              </div>
+              <div class="fr-display">«${esc(frItem.fr)}»</div>
+              <div class="fr-pron">[ ${esc(frItem.pron)} ]</div>
+              <div class="fr-ru">${esc(frItem.ru)}</div>
+              <div class="two-btns">
+                <button type="button" class="btn-outline${isFrFav ? ' liked' : ''}" data-hub="fav-french">${isFrFav ? '♥ В любимых' : '♡ Нравится'}</button>
+                <button type="button" class="btn-outline" data-hub="next-french">Другая →</button>
               </div>
             </div>
           ` : ''}
 
-          <div class="glass-card cozy-genshin">
-            <div class="row-between">
-              <div class="gc-eyebrow gold">✦ МОЛИТВА ДНЯ · 5★</div>
-              <span class="g-primo">✦ ∞</span>
+          <!-- Геншин 5★ -->
+          <div class="card card-teyvat">
+            <div class="card-head-row">
+              <span class="label accent">Молитва · 5★</span>
+              <span class="mono-dim">✦ ∞ · ${state.genshinPulled.length}/${gItems.length}</span>
             </div>
             ${gLast ? `
-              <div class="cozy-g-drop${state.genshinFlash ? ' flash' : ''}">
-                <div class="g-stars">★ ★ ★ ★ ★</div>
-                <div class="cozy-g-name">${esc(gLast.icon || '✦')} ${esc(gLast.name)}</div>
-                <div class="cozy-g-lore">${esc(gLast.lore)}</div>
+              <div class="teyvat-drop${state.genshinFlash ? ' flash' : ''}">
+                <div class="td-stars">★ ★ ★ ★ ★</div>
+                <div class="td-name">${esc(gLast.name)}</div>
+                <div class="td-lore">${esc(gLast.lore)}</div>
               </div>
-            ` : `<p class="gc-sub">100% гарант на тёплую 5★ легендарку — коллекция ${state.genshinPulled.length} из ${gItems.length}</p>`}
-            <button type="button" class="card-cta g-pull-btn" data-hub="genshin-pull">✦ Помолиться · 160 ✦</button>
+            ` : `<p class="muted-p">Гарант 100% на 5★ — без проигрыша 50/50.</p>`}
+            <button type="button" class="btn-accent" data-hub="genshin-pull">✦ Помолиться · 160</button>
           </div>
 
-          <div class="glass-card love-pulse-card">
-            <div class="gc-eyebrow rose">❤️ ПОСЛАТЬ ТЕПЛО</div>
-            <div class="pulse-stage compact">
-              <button type="button" class="pulse-btn" data-hub="big-hug" aria-label="Послать тепло">
-                <span class="pulse-ring r1"></span>
-                <span class="pulse-ring r2"></span>
-                <span class="pulse-heart">♥</span>
-              </button>
+          <!-- Наши аватарки (для загрузочного экрана и статуса) -->
+          <div class="card">
+            <span class="label">Наши аватарки</span>
+            <p class="muted-p">Показываются на экране приветствия и в статусе.</p>
+            <div class="av-upload-row">
+              <label class="av-upload-btn">
+                ${avatarHtml('kirill', 'av-sm')}
+                <span>${esc(CFG.names.kirill)}</span>
+                <span class="av-up-ico">${ICO.camera}</span>
+                <input type="file" accept="image/*" hidden data-avatar-role="kirill">
+              </label>
+              <label class="av-upload-btn">
+                ${avatarHtml('liza', 'av-sm')}
+                <span>${esc(CFG.names.liza)}</span>
+                <span class="av-up-ico">${ICO.camera}</span>
+                <input type="file" accept="image/*" hidden data-avatar-role="liza">
+              </label>
             </div>
-            <div class="pulse-count">${state.hugs ? `послано тепла: <b>${state.hugs}</b> 🤍` : 'коснись сердца, когда хочется почувствовать тепло'}</div>
           </div>
         </section>
       `;
+    }
+
+    /* ---------------- Холст рисования ---------------- */
+    function mountSketchpad() {
+      const cv = document.getElementById('sketch-canvas');
+      if (!cv) return;
+      const g = cv.getContext('2d');
+
+      function redraw() {
+        g.fillStyle = '#0e0e14';
+        g.fillRect(0, 0, cv.width, cv.height);
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        for (const st of strokes) {
+          if (!st.pts.length) continue;
+          g.strokeStyle = st.color;
+          g.lineWidth = st.w || 4;
+          g.beginPath();
+          g.moveTo(st.pts[0][0], st.pts[0][1]);
+          for (let i = 1; i < st.pts.length; i++) g.lineTo(st.pts[i][0], st.pts[i][1]);
+          if (st.pts.length === 1) g.lineTo(st.pts[0][0] + 0.5, st.pts[0][1] + 0.5);
+          g.stroke();
+        }
+      }
+      redraw();
+
+      let cur = null;
+      const toXY = (e) => {
+        const r = cv.getBoundingClientRect();
+        return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)];
+      };
+      cv.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+        cur = { color: state.doodleColor, w: 4.5, pts: [toXY(e)] };
+        strokes.push(cur);
+        redraw();
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!cur) return;
+        cur.pts.push(toXY(e));
+        redraw();
+      });
+      const end = () => { cur = null; };
+      cv.addEventListener('pointerup', end);
+      cv.addEventListener('pointercancel', end);
     }
 
     function render() {
@@ -449,12 +715,19 @@
       });
       if (state.tab === 'home') contentEl.innerHTML = renderHome();
       else if (state.tab === 'plans') contentEl.innerHTML = renderPlansTab();
-      else if (state.tab === 'moments') contentEl.innerHTML = renderMomentsTab();
+      else if (state.tab === 'together') { contentEl.innerHTML = renderTogetherTab(); mountSketchpad(); }
       else contentEl.innerHTML = renderCozyTab();
       state.genshinFlash = false;
     }
 
-    /* ---------------- Обработчики ---------------- */
+    /* ---------------- Иконки в нижней навигации ---------------- */
+    const navMap = { home: ICO.home, plans: ICO.plans, together: ICO.together, cozy: ICO.cozy };
+    Array.from(navEl.querySelectorAll('[data-tab]')).forEach((b) => {
+      const ico = b.querySelector('.nt-ico');
+      if (ico && navMap[b.dataset.tab]) ico.innerHTML = navMap[b.dataset.tab];
+    });
+
+    /* ---------------- События ---------------- */
     navEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
       if (!btn || btn.dataset.tab === state.tab) return;
@@ -464,9 +737,19 @@
       render();
     });
 
-    if (recapPill) {
-      recapPill.addEventListener('click', () => {
-        if (Scene && Scene.openRecap) Scene.openRecap(0);
+    if (recapPill) recapPill.addEventListener('click', () => { if (Scene && Scene.openRecap) Scene.openRecap(0); });
+    if (brandBtn) {
+      brandBtn.addEventListener('click', () => {
+        if (Gate) {
+          Gate.runSplash(CFG, {
+            startDate: state.startDate,
+            avatars: {
+              kirill: state.localAvatars.kirill || state.avatars.kirill,
+              liza: state.localAvatars.liza || state.avatars.liza,
+            },
+            durationMs: 3600,
+          });
+        }
       });
     }
 
@@ -475,137 +758,201 @@
       if (key && key in state) state[key] = e.target.value;
     });
 
+    // Загрузка аватарок из галереи телефона прямо внутри мини-аппа
+    contentEl.addEventListener('change', (e) => {
+      const role = e.target.dataset && e.target.dataset.avatarRole;
+      if (!role || !e.target.files || !e.target.files[0]) return;
+      fileToAvatarDataUrl(e.target.files[0]).then((dataUrl) => {
+        state.localAvatars[role] = dataUrl;
+        haptic('success');
+        render();
+        sendEvent('avatar_upload', { role, image: dataUrl });
+      }).catch(() => {});
+    });
+
     contentEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.bind === 'wishDraft') {
-        const b = contentEl.querySelector('[data-hub="send-wish"]');
-        if (b) b.click();
-      }
+      if (e.key !== 'Enter') return;
+      const b = e.target.dataset && e.target.dataset.bind;
+      if (b === 'wishDraft') { const btn = contentEl.querySelector('[data-hub="send-wish"]'); if (btn) btn.click(); }
+      if (b === 'dailyDraft') { const btn = contentEl.querySelector('[data-hub="send-daily"]'); if (btn) btn.click(); }
     });
 
     contentEl.addEventListener('click', (e) => {
-      const hubBtn = e.target.closest('[data-hub]');
-      if (!hubBtn) return;
-      const act = hubBtn.dataset.hub;
+      const btn = e.target.closest('[data-hub]');
+      if (!btn) return;
+      const act = btn.dataset.hub;
 
       if (act === 'open-recap') {
         if (Scene && Scene.openRecap) Scene.openRecap(0);
-      } else if (act === 'pick-mood') {
-        const mid = hubBtn.dataset.id;
-        const m = (CFG.moods || []).find((x) => x.id === mid);
-        if (!m) return;
-        const note = (state.moodNoteDraft || '').trim();
-        state.lastMood = { mood_id: m.id, mood_label: `${m.icon} ${m.label}`, note };
-        state.moodReply = m.reply;
-        state.moodNoteDraft = '';
-        spark(e, 'rose', 1.15);
-        haptic('success');
-        render();
-        sendEvent('mood', { id: m.id, label: `${m.icon} ${m.label}`, note }, { queueIfOffline: true });
-      } else if (act === 'quick-hug' || act === 'big-hug') {
-        state.hugs += 1;
-        writeStore(ST_HUGS, state.hugs);
-        spark(e, 'rose', act === 'big-hug' ? 1.45 : 1.0);
-        haptic('medium');
-        render();
-        if (act === 'big-hug') {
-          const b = contentEl.querySelector('.pulse-btn');
-          if (b) { b.classList.add('beating'); setTimeout(() => b.classList.remove('beating'), 500); }
-        }
-        sendEvent('pulse', { total: state.hugs });
-      } else if (act === 'goto-plan') {
-        state.tab = 'plans';
-        state.planSub = hubBtn.dataset.sub || 'wishes';
+      } else if (act === 'goto-tab') {
+        state.tab = btn.dataset.tab || 'home';
         contentEl.scrollTop = 0;
         haptic('light');
         render();
+      } else if (act === 'pick-mood') {
+        const m = (CFG.moods || []).find((x) => x.id === btn.dataset.id);
+        if (!m) return;
+        const note = (state.statusNoteDraft || '').trim();
+        state.statuses[state.role] = { role: state.role, mood_id: m.id, mood_label: m.label, note, updated_at: '' };
+        state.statusNoteDraft = '';
+        spark(e, 'rose', 0.85);
+        haptic('soft');
+        render();
+        sendEvent('mood', { id: m.id, label: m.label, note }, { queueIfOffline: true });
+      } else if (act === 'toggle-note-edit') {
+        state.noteEditOpen = !state.noteEditOpen;
+        state.noteDraft = state.adminNote || '';
+        render();
+      } else if (act === 'save-note') {
+        const txt = (state.noteDraft || '').trim();
+        state.adminNote = txt;
+        state.noteEditOpen = false;
+        haptic('success');
+        render();
+        sendEvent('note_update', { text: txt });
+      } else if (act === 'send-daily') {
+        const ans = (state.dailyDraft || '').trim();
+        if (!ans) return;
+        state.daily = { ...state.daily, day_key: dk, my_answer: ans };
+        writeStore(ST_DAILY, state.daily);
+        state.dailyDraft = '';
+        spark(e, 'gold', 1.0);
+        haptic('success');
+        render();
+        sendEvent('question_answer', { day_key: dk, question: todayQuestion, answer: ans }, { queueIfOffline: true });
+      } else if (act === 'gesture') {
+        const label = btn.dataset.label || 'Обнять';
+        state.hugs += 1;
+        writeStore(ST_HUGS, state.hugs);
+        state.gestureToast = `${label} — отправлено`;
+        spark(e, 'rose', 1.15);
+        haptic('medium');
+        render();
+        setTimeout(() => { state.gestureToast = ''; if (state.tab === 'home') render(); }, 2200);
+        sendEvent('gesture', { label });
       } else if (act === 'set-sub') {
-        state.planSub = hubBtn.dataset.sub;
+        state.planSub = btn.dataset.sub;
         haptic('light');
         render();
       } else if (act === 'send-wish') {
         const text = (state.wishDraft || '').trim();
-        if (!text) {
-          const inp = contentEl.querySelector('.wish-input');
-          if (inp) { inp.focus(); inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 380); }
-          return;
-        }
+        if (!text) return;
         state.wishSent = true;
         state.wishDraft = '';
         state.wishes = [{ text, status: 'new', admin_reply: '' }].concat(state.wishes).slice(0, 20);
         writeStore(ST_WISHES, state.wishes);
-        spark(e, 'gold', 1.6);
+        spark(e, 'gold', 1.3);
         haptic('success');
         render();
         sendEvent('wish', { text }, { queueIfOffline: true });
       } else if (act === 'reset-wish') {
         state.wishSent = false;
-        haptic('light');
         render();
+      } else if (act === 'mark-wish-done') {
+        const wid = Number(btn.dataset.id);
+        const w = state.wishes.find((x) => Number(x.id) === wid);
+        if (w) w.status = 'done';
+        haptic('success');
+        render();
+        sendEvent('wish_done', { id: wid });
       } else if (act === 'toggle-coupon') {
-        const id = hubBtn.dataset.id;
+        const id = btn.dataset.id;
         const c = state.coupons.find((x) => String(x.id) === String(id));
         if (!c || c.status === 'done') return;
-        c.status = c.status === 'active' ? 'available' : 'active';
+        c.status = (state.role === 'kirill' && c.status === 'active') ? 'done' : (c.status === 'active' ? 'available' : 'active');
         writeStore(ST_COUPONS, state.coupons);
-        if (c.status === 'active') { spark(e, 'gold', 1.25); haptic('success'); }
-        else haptic('light');
+        spark(e, 'gold', 0.9);
+        haptic('success');
         render();
         sendEvent('coupon', { id }, { queueIfOffline: true });
+      } else if (act === 'date-filter') {
+        state.dateFilter = btn.dataset.cat || 'all';
+        state.pickedDate = null;
+        haptic('light');
+        render();
+      } else if (act === 'pick-random') {
+        const pool = state.dates.filter((d) => d.status !== 'done' && (state.dateFilter === 'all' || (d.category || 'any') === state.dateFilter));
+        if (!pool.length) return;
+        const filtered = pool.length > 1 && state.pickedDate ? pool.filter((x) => x.id !== state.pickedDate.id) : pool;
+        state.pickedDate = filtered[Math.floor(Math.random() * filtered.length)];
+        state.picking = true;
+        spark(e, 'gold', 1.0);
+        haptic('medium');
+        render();
+        setTimeout(() => { state.picking = false; }, 350);
+      } else if (act === 'confirm-picked' && state.pickedDate) {
+        const title = state.pickedDate.title;
+        state.pickedDate = null;
+        spark(e, 'rose', 1.25);
+        haptic('success');
+        render();
+        sendEvent('decision', { title });
       } else if (act === 'toggle-date-form') {
         state.dateFormOpen = !state.dateFormOpen;
-        haptic('light');
         render();
       } else if (act === 'save-date') {
         const title = (state.dateDraftTitle || '').trim();
         if (!title) return;
         const desc = (state.dateDraftDesc || '').trim();
-        state.dates = [{ id: Date.now(), icon: '💞', title, desc, status: 'want' }].concat(state.dates);
+        state.dates = [{ id: Date.now(), title, desc, category: state.dateFilter === 'all' ? 'any' : state.dateFilter, status: 'want' }].concat(state.dates);
         writeStore(ST_DATES, state.dates);
-        state.dateDraftTitle = '';
-        state.dateDraftDesc = '';
-        state.dateFormOpen = false;
-        spark(e, 'rose', 1.3);
+        state.dateDraftTitle = ''; state.dateDraftDesc = ''; state.dateFormOpen = false;
         haptic('success');
         render();
-        sendEvent('date_add', { title, desc }, { queueIfOffline: true });
+        sendEvent('date_add', { title, desc, category: state.dateFilter === 'all' ? 'any' : state.dateFilter }, { queueIfOffline: true });
       } else if (act === 'toggle-date') {
-        const id = Number(hubBtn.dataset.id);
+        const id = Number(btn.dataset.id);
         const d = state.dates.find((x) => Number(x.id) === id);
         if (!d || d.status === 'done') return;
         d.status = d.status === 'want' ? 'idea' : 'want';
         writeStore(ST_DATES, state.dates);
-        if (d.status === 'want') { spark(e, 'mint', 1.15); haptic('success'); }
-        else haptic('light');
+        haptic('light');
         render();
         sendEvent('date_toggle', { id }, { queueIfOffline: true });
+      } else if (act === 'sketch-color') {
+        state.doodleColor = btn.dataset.color || '#f3efe8';
+        render();
+      } else if (act === 'sketch-undo') {
+        strokes.pop();
+        render();
+      } else if (act === 'sketch-clear') {
+        strokes = [];
+        render();
+      } else if (act === 'sketch-save') {
+        const cv = document.getElementById('sketch-canvas');
+        if (!cv || !strokes.length) return;
+        const img = cv.toDataURL('image/png');
+        const cap = (state.doodleCaption || '').trim();
+        state.doodles = [{ id: Date.now(), author: myName(), caption: cap, image_data: img }].concat(state.doodles).slice(0, 6);
+        writeStore(ST_DOODLES, state.doodles);
+        strokes = [];
+        state.doodleCaption = '';
+        spark(e, 'gold', 1.2);
+        haptic('success');
+        render();
+        sendEvent('doodle', { image: img, caption: cap });
       } else if (act === 'toggle-mem-form') {
         state.memFormOpen = !state.memFormOpen;
-        haptic('light');
         render();
       } else if (act === 'save-mem') {
         const title = (state.memDraftTitle || '').trim();
         if (!title) return;
         const text = (state.memDraftText || '').trim();
         const dateLabel = (state.memDraftDate || '2027').trim();
-        state.memories = [{ id: Date.now(), date_label: dateLabel, icon: '✨', title, text }].concat(state.memories);
+        state.memories = [{ id: Date.now(), date_label: dateLabel, title, text }].concat(state.memories);
         writeStore(ST_MEMORIES, state.memories);
-        state.memDraftTitle = '';
-        state.memDraftText = '';
-        state.memFormOpen = false;
-        spark(e, 'gold', 1.3);
+        state.memDraftTitle = ''; state.memDraftText = ''; state.memFormOpen = false;
         haptic('success');
         render();
         sendEvent('memory_add', { title, text, date_label: dateLabel }, { queueIfOffline: true });
       } else if (act === 'next-comfort') {
         const n = (comfortCard.items || []).length;
         state.comfortIdx = Cards ? Cards.nextNonRepeating(state.comfortIdx, n) : ((state.comfortIdx + 1) % Math.max(1, n));
-        spark(e, 'rose', 1.0);
         haptic('soft');
         render();
       } else if (act === 'next-french') {
         const n = (frCard.items || []).length;
         state.frenchIdx = n ? (state.frenchIdx + 1) % n : 0;
-        spark(e, 'gold', 0.8);
         haptic('light');
         render();
       } else if (act === 'fav-french') {
@@ -615,7 +962,7 @@
         const has = state.frenchFavs.includes(fi);
         state.frenchFavs = has ? state.frenchFavs.filter((x) => x !== fi) : state.frenchFavs.concat(fi);
         writeStore(ST_FRENCH, state.frenchFavs);
-        spark(e, 'rose', has ? 0.6 : 1.25);
+        spark(e, 'rose', has ? 0.5 : 1.0);
         haptic(has ? 'light' : 'success');
         render();
         sendEvent('french_fav', { idx: fi, fr: item.fr, ru: item.ru });
@@ -631,33 +978,23 @@
           state.genshinPulled = state.genshinPulled.concat(pick.id);
           writeStore(ST_GENSHIN, state.genshinPulled);
         }
-        spark(e, 'gold', 1.75);
+        spark(e, 'gold', 1.6);
         haptic('success');
         render();
         sendEvent('genshin_pull', { id: pick.id, name: pick.name });
       }
     });
 
-    setInterval(() => {
-      if (state.tab === 'home' && state.startDate) {
-        const el = document.getElementById('together-counter');
-        const t = formatTogether(state.startDate);
-        if (el && t) el.innerHTML = `❤️ мы вместе: <b>${esc(t.label)}</b>`;
-      }
-    }, 30000);
-
     render();
 
     if (Api && params.get('pause') !== '1') {
-      Api.fetchState().then((st) => { if (st) applyServerState(st); });
+      Api.fetchState(dk).then((st) => { if (st) applyServerState(st); });
       const tg = window.Telegram && window.Telegram.WebApp;
       Api.sendEvent('visit', { source: tg && tg.initData ? 'telegram' : 'web' });
     }
   }
 
-  function applyState(st) {
-    if (activeApplier) activeApplier(st);
-  }
+  function applyState(st) { if (activeApplier) activeApplier(st); }
 
-  return { init, applyState, getGreeting, formatTogether, getDailyFrench, plural };
+  return { init, applyState, getGreeting, getDailyQuestion, getDailyFrench };
 });

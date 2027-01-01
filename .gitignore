@@ -1,4 +1,6 @@
 .env
 __pycache__/
 bot/love.db*
+bot/avatars/
+
 

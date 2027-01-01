@@ -1,17 +1,6 @@
 """
-Telegram-бот «Админ нашей любви» для открытки Лизы.
-
-Возможности:
-  • Для Лизы (и любых гостей): без лишнего приветственного текста — сразу чистая карточка
-    «для тебя 🤍» с кнопкой «открыть», запускающей мини-апп внутри Telegram.
-  • Для Кирилла (ADMIN_ID): полноценная админ-панель любви прямо в Telegram:
-      — просмотр и ответы на желания Лизы (ответ появляется у неё внутри открытки!);
-      — управление купонами (выполнено / сбросить / добавить новый купон прямо из бота);
-      — живая записка, которая появляется на карточке Лизы;
-      — статистика и полная лента действий (визиты, Геншин 5★, любимый французский, тепло);
-      — выдача чистой карточки «для тебя 🤍» для пересылки;
-      — мгновенные уведомления в ЛС о каждом желании и действии Лизы.
-  • Встроенная БД SQLite (bot/love.db) + HTTP API + автоматический HTTPS-туннель (localhost.run).
+Telegram-бот «Админ нашей любви» — закрытое пространство ТОЛЬКО для двоих:
+Кирилла (ADMIN_ID) и Лизы (@cherby0). Для всех остальных доступ полностью закрыт.
 """
 from __future__ import annotations
 
@@ -32,14 +21,13 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from db import LoveDB
-from server import start_api_server
+from server import resolve_user_role, save_avatar_bytes, start_api_server
 from tunnel import SSHTunnel
 
 
 # ---------------------------------------------------------------- config ----
 
 def load_env(path: Path) -> dict:
-    """Простой парсер .env: KEY=VALUE, комментарии через #."""
     env = {}
     if not path.exists():
         return env
@@ -55,16 +43,17 @@ def load_env(path: Path) -> dict:
 @dataclass
 class Config:
     token: str
-    app_url: str                      # https-адрес сайта (GitHub Pages)
-    app_link: str                     # https://t.me/<бот>/<app> или app_url
-    admin_id: int = 0                 # Telegram ID Кирилла (админа)
+    app_url: str
+    app_link: str
+    admin_id: int = 0
     api_port: int = 8765
     api_key: str = ""
-    public_api_url: str = ""          # если задан вручную — туннель не нужен
+    public_api_url: str = ""
     auto_tunnel: bool = True
     default_text: str = "для тебя 🤍"
     button_text: str = "открыть"
     allowed_ids: set = field(default_factory=set)
+    allowed_usernames: set = field(default_factory=lambda: {"noignore1", "cherby0"})
 
     @classmethod
     def from_env(cls, env: dict) -> "Config":
@@ -73,14 +62,20 @@ class Config:
         if not token or ":" not in token:
             raise SystemExit("❌ В .env не указан BOT_TOKEN (его выдаёт @BotFather).")
         if not app_url.startswith("https://"):
-            raise SystemExit("❌ APP_URL должен начинаться с https:// (ссылка на выложенный сайт).")
-        ids = {int(x) for x in env.get("ALLOWED_USER_IDS", "").replace(" ", "").split(",") if x.isdigit()}
+            raise SystemExit("❌ APP_URL должен начинаться с https://.")
         admin_raw = env.get("ADMIN_ID", "").strip()
+        admin_id = int(admin_raw) if admin_raw.isdigit() else 0
+        raw_ids = env.get("ALLOWED_IDS") or env.get("ALLOWED_USER_IDS") or ""
+        ids = {int(x) for x in raw_ids.replace(" ", "").split(",") if x.isdigit()}
+        if admin_id:
+            ids.add(admin_id)
+        raw_names = env.get("ALLOWED_USERNAMES", "noignore1,cherby0")
+        names = {x.strip().lstrip("@").lower() for x in raw_names.split(",") if x.strip()}
         return cls(
             token=token,
             app_url=app_url,
             app_link=env.get("APP_LINK") or app_url,
-            admin_id=int(admin_raw) if admin_raw.isdigit() else 0,
+            admin_id=admin_id,
             api_port=int(env.get("API_PORT") or 8765),
             api_key=env.get("API_KEY", "").strip(),
             public_api_url=env.get("PUBLIC_API_URL", "").strip().rstrip("/"),
@@ -88,17 +83,17 @@ class Config:
             default_text=env.get("DEFAULT_TEXT") or cls.default_text,
             button_text=env.get("BUTTON_TEXT") or cls.button_text,
             allowed_ids=ids,
+            allowed_usernames=names,
         )
-
-    def is_allowed(self, user_id: int) -> bool:
-        return not self.allowed_ids or user_id in self.allowed_ids
 
     def is_admin(self, user_id: int | None) -> bool:
         return bool(self.admin_id and user_id and int(user_id) == self.admin_id)
 
+    def is_allowed(self, user_id: int) -> bool:
+        return not self.allowed_ids or user_id in self.allowed_ids
+
 
 def build_live_app_url(base_url: str, api_url: str = "", api_key: str = "") -> str:
-    """Добавляет параметры ?api=...&k=... к адресу мини-аппа, чтобы он сразу знал живой бэкенд."""
     if not api_url:
         return base_url
     parts = urllib.parse.urlsplit(base_url)
@@ -116,12 +111,11 @@ def esc(s: str) -> str:
 # -------------------------------------------------------------- messages ----
 
 def build_inline_results(query: str, cfg: Config, live_link: str | None = None) -> list:
-    """Карточка для inline-режима (@бот в чате с Лизой)."""
     text = (query or "").strip() or cfg.default_text
     return [{
         "type": "article",
         "id": "gift",
-        "title": "💌 Отправить открытку",
+        "title": "💌 Отправить",
         "description": f"Текст: {text}",
         "input_message_content": {"message_text": text},
         "reply_markup": {"inline_keyboard": [[{"text": cfg.button_text, "url": live_link or cfg.app_link}]]},
@@ -129,44 +123,40 @@ def build_inline_results(query: str, cfg: Config, live_link: str | None = None) 
 
 
 def build_gift_card(cfg: Config, live_link: str | None = None, as_web_app: bool = False) -> dict:
-    """Чистая карточка «для тебя 🤍» без лишнего текста."""
     btn = (
         {"text": cfg.button_text, "web_app": {"url": live_link or cfg.app_url}}
         if as_web_app
         else {"text": cfg.button_text, "url": live_link or cfg.app_link}
     )
-    return {
-        "text": cfg.default_text,
-        "reply_markup": {"inline_keyboard": [[btn]]},
-    }
+    return {"text": cfg.default_text, "reply_markup": {"inline_keyboard": [[btn]]}}
 
 
 def build_start_message(cfg: Config, bot_username: str, live_url: str | None = None) -> dict:
-    """Для Лизы и гостей: никакого громоздкого приветствия — только чистая карточка."""
     return build_gift_card(cfg, live_link=live_url or cfg.app_url, as_web_app=True)
 
 
 def build_admin_home(db: LoveDB, live_url: str, tunnel_ok: bool) -> dict:
-    """Главная панель «Админ нашей любви» для Кирилла."""
     st = db.get_stats()
     notify_on = db.get_kv("notify_all", "1") == "1"
     note = st["admin_note"]
-    lm = st.get("last_mood")
-    mood_line = f"🎭 Настроение Лизы: <b>{esc(lm['mood_label'])}</b>" + (f" ({lm['created_at'][5:16]})" if lm else "") if lm else "🎭 Настроение: пока не отмечала"
+    liza_st = (st.get("statuses") or {}).get("liza")
+    mood_line = f"🎭 Лиза сейчас: <b>{esc(liza_st['mood_label'])}</b>" + (f" ({liza_st['updated_at'][5:16]})" if liza_st else "") if liza_st else "🎭 Статус Лизы: пока пусто"
+    av_k = "✅" if db.get_kv("avatar_kirill_ver") else "—"
+    av_l = "✅" if db.get_kv("avatar_liza_ver") else "—"
     lines = [
-        "❤️ <b>Админ нашей любви</b>",
+        "❤️ <b>Админ нашей любви</b> (доступ: только Кирилл и @cherby0)",
         "",
         mood_line,
         f"🌠 Желаний: <b>{st['wishes_total']}</b>" + (f" (новых: <b>{st['wishes_new']}</b>)" if st["wishes_new"] else ""),
         f"🎟️ Купонов ждут: <b>{st['coupons_active']}</b> · выполнено: {st['coupons_done']}",
-        f"🗺️ Свиданий в плане: <b>{st['dates_want']}</b> · сбылось: {st['dates_done']}",
-        f"📖 Моментов в истории: <b>{st['memories_total']}</b>",
-        f"✦ Геншин 5★: <b>{st['genshin_unique']}/6</b> · 🥐 Франц.: <b>{st['french_favs']}</b> · 🤍 Тепла: <b>{st['hugs']}</b>",
-        f"📅 Дата начала: <code>{esc(st['start_date']) if st['start_date'] else 'не задана'}</code>",
-        f"🔗 Связь с мини-аппом: {'🟢 онлайн' if tunnel_ok else '🟡 локально'}",
+        f"🗺️ Свиданий: <b>{st['dates_want']}</b> в плане · сбылось: {st['dates_done']}",
+        f"📖 Хроника: <b>{st['memories_total']}</b> · 🎨 Рисунков: <b>{st['doodles_total']}</b>",
+        f"🖼️ Аватарки: Кирилл {av_k} · Лиза {av_l}",
+        f"📅 Вместе с: <code>{esc(st['start_date'])}</code>",
+        f"🔗 Сервер: {'🟢 онлайн' if tunnel_ok else '🟡 локально'}",
     ]
     if note:
-        lines.append(f"\n💌 Записка на экране Лизы:\n<i>«{esc(note)}»</i>")
+        lines.append(f"\n💌 Записка дня:\n<i>«{esc(note)}»</i>")
     kb = [
         [
             {"text": f"🌠 Желания ({st['wishes_total']})", "callback_data": "adm:wishes"},
@@ -174,15 +164,16 @@ def build_admin_home(db: LoveDB, live_url: str, tunnel_ok: bool) -> dict:
         ],
         [
             {"text": f"🗺️ Свидания ({st['dates_want']})", "callback_data": "adm:dates"},
-            {"text": f"📖 История ({st['memories_total']})", "callback_data": "adm:memories"},
+            {"text": f"📖 Хроника ({st['memories_total']})", "callback_data": "adm:memories"},
         ],
         [
-            {"text": "💌 Записка Лизе", "callback_data": "adm:note"},
+            {"text": "💌 Записка дня", "callback_data": "adm:note"},
+            {"text": "🖼️ Аватарки", "callback_data": "adm:avatars"},
+        ],
+        [
             {"text": "📅 Дата начала", "callback_data": "adm:startdate"},
-        ],
-        [
-            {"text": "📜 Лента действий", "callback_data": "adm:events"},
-            {"text": "🎁 Карточка Лизе", "callback_data": "adm:card"},
+            {"text": "📜 Лента", "callback_data": "adm:events"},
+            {"text": "🎁 Карточка", "callback_data": "adm:card"},
         ],
         [
             {"text": "🚀 Открыть наш мир", "web_app": {"url": live_url}},
@@ -193,20 +184,37 @@ def build_admin_home(db: LoveDB, live_url: str, tunnel_ok: bool) -> dict:
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
 
 
+def build_avatars_view(db: LoveDB) -> dict:
+    av_k = "загружена ✅" if db.get_kv("avatar_kirill_ver") else "пока монограмма К"
+    av_l = "загружена ✅" if db.get_kv("avatar_liza_ver") else "пока монограмма Л"
+    text = (
+        "🖼️ <b>Аватарки на загрузочном экране и в статусе</b>\n\n"
+        f"• Кирилл: {av_k}\n"
+        f"• Лиза: {av_l}\n\n"
+        "Нажми кнопку ниже и отправь фото в этот чат — оно сразу появится на экране приветствия."
+    )
+    kb = [
+        [
+            {"text": "📸 Фото Кирилла", "callback_data": "adm:av:kirill"},
+            {"text": "📸 Фото Лизы", "callback_data": "adm:av:liza"},
+        ],
+        [{"text": "← Назад", "callback_data": "adm:home"}],
+    ]
+    return {"text": text, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
+
+
 def build_wishes_view(db: LoveDB) -> dict:
     wishes = db.list_wishes(limit=10)
     if not wishes:
-        text = "🌠 <b>Желания Лизы</b>\n\nПока пусто — как только Лиза загадает желание в открытке, оно сразу прилетит тебе сюда и сохранится в БД."
-        kb = [[{"text": "← Назад", "callback_data": "adm:home"}]]
-        return {"text": text, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
-
-    lines = ["🌠 <b>Желания Лизы</b> (последние 10):", ""]
+        return {"text": "🌠 <b>Желания</b>\n\nПока пусто.", "parse_mode": "HTML",
+                "reply_markup": {"inline_keyboard": [[{"text": "← Назад", "callback_data": "adm:home"}]]}}
+    lines = ["🌠 <b>Желания</b> (последние 10):", ""]
     kb = []
     for w in wishes:
         mark = "✅" if w["status"] == "done" else "🆕"
         lines.append(f"{mark} <b>#{w['id']}</b> ({w['created_at'][5:16]}): «{esc(w['text'])}»")
         if w["admin_reply"]:
-            lines.append(f"   ↳ <i>Твой ответ: {esc(w['admin_reply'])}</i>")
+            lines.append(f"   ↳ <i>{esc(w['admin_reply'])}</i>")
         row = [{"text": f"💬 Ответить #{w['id']}", "callback_data": f"adm:reply:{w['id']}"}]
         if w["status"] != "done":
             row.append({"text": f"✅ Исполнено #{w['id']}", "callback_data": f"adm:wdone:{w['id']}"})
@@ -217,11 +225,11 @@ def build_wishes_view(db: LoveDB) -> dict:
 
 def build_coupons_view(db: LoveDB) -> dict:
     coupons = db.list_coupons()
-    status_label = {"available": "⚪ свободен", "active": "🔥 ждёт тебя!", "done": "✅ выполнен"}
-    lines = ["🎟️ <b>Купоны Лизы</b>", ""]
+    st_lbl = {"available": "⚪ свободен", "active": "🔥 активен", "done": "✅ выполнен"}
+    lines = ["🎟️ <b>Купоны</b>", ""]
     kb = []
     for c in coupons:
-        lines.append(f"{c['icon']} <b>{esc(c['title'])}</b> — {status_label.get(c['status'], c['status'])}")
+        lines.append(f"{c['icon']} <b>{esc(c['title'])}</b> — {st_lbl.get(c['status'], c['status'])}")
         row = []
         if c["status"] == "active":
             row.append({"text": f"✅ Выполнено: {c['icon']}", "callback_data": f"adm:cdone:{c['id']}"})
@@ -232,14 +240,14 @@ def build_coupons_view(db: LoveDB) -> dict:
             row.append({"text": "🗑", "callback_data": f"adm:cdel:{c['id']}"})
         if row:
             kb.append(row)
-    kb.append([{"text": "➕ Добавить новый купон", "callback_data": "adm:cadd"}])
+    kb.append([{"text": "➕ Добавить купон", "callback_data": "adm:cadd"}])
     kb.append([{"text": "← Назад", "callback_data": "adm:home"}])
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
 
 
 def build_dates_view(db: LoveDB) -> dict:
     dates = db.list_dates()
-    st_lbl = {"want": "🔥 хочет скоро!", "idea": "⚪ идея", "done": "✅ сбылось"}
+    st_lbl = {"want": "🔥 хочет скоро", "idea": "⚪ идея", "done": "✅ сбылось"}
     lines = ["🗺️ <b>Копилка свиданий</b>", ""]
     kb = []
     for d in dates[:12]:
@@ -248,24 +256,24 @@ def build_dates_view(db: LoveDB) -> dict:
         if d["status"] != "done":
             row.append({"text": f"✅ Сбылось: {d['title'][:18]}", "callback_data": f"adm:ddone:{d['id']}"})
         else:
-            row.append({"text": f"🔄 Повторить: {d['title'][:16]}", "callback_data": f"adm:dreset:{d['id']}"})
+            row.append({"text": f"🔄 Снова: {d['title'][:16]}", "callback_data": f"adm:dreset:{d['id']}"})
         row.append({"text": "🗑", "callback_data": f"adm:ddel:{d['id']}"})
         kb.append(row)
-    kb.append([{"text": "➕ Добавить идею свидания", "callback_data": "adm:dadd"}])
+    kb.append([{"text": "➕ Добавить идею", "callback_data": "adm:dadd"}])
     kb.append([{"text": "← Назад", "callback_data": "adm:home"}])
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
 
 
 def build_memories_view(db: LoveDB) -> dict:
     mems = db.list_memories(limit=10)
-    lines = ["📖 <b>Наша история и моменты 2026</b>", ""]
+    lines = ["📖 <b>Наша хроника</b>", ""]
     kb = []
     for m in mems:
-        lines.append(f"{m['icon']} <b>[{esc(m['date_label'])}] {esc(m['title'])}</b>")
+        lines.append(f"• <b>[{esc(m['date_label'])}] {esc(m['title'])}</b>")
         if m["text"]:
-            lines.append(f"   <i>{esc(m['text'][:110])}</i>")
-        kb.append([{"text": f"🗑 Удалить «{m['title'][:20]}»", "callback_data": f"adm:mdel:{m['id']}"}])
-    kb.append([{"text": "➕ Добавить момент в историю", "callback_data": "adm:madd"}])
+            lines.append(f"  <i>{esc(m['text'][:110])}</i>")
+        kb.append([{"text": f"🗑 «{m['title'][:22]}»", "callback_data": f"adm:mdel:{m['id']}"}])
+    kb.append([{"text": "➕ Добавить момент", "callback_data": "adm:madd"}])
     kb.append([{"text": "← Назад", "callback_data": "adm:home"}])
     return {"text": "\n".join(lines), "parse_mode": "HTML", "reply_markup": {"inline_keyboard": kb}}
 
@@ -273,17 +281,26 @@ def build_memories_view(db: LoveDB) -> dict:
 def build_events_view(db: LoveDB) -> dict:
     events = db.list_events(limit=15)
     if not events:
-        text = "📜 <b>Лента действий Лизы</b>\n\nПока событий нет."
+        text = "📜 <b>Лента</b>\n\nПока событий нет."
     else:
-        lines = ["📜 <b>Лента действий Лизы</b> (последние 15):", ""]
+        lines = ["📜 <b>Лента событий</b> (последние 15):", ""]
         for e in events:
             ts = e["created_at"][5:16]
             pl = e["payload"]
             et = e["event_type"]
+            who = esc(e["user_name"]) if e["user_name"] else ""
             if et == "wish":
-                desc = f"🌠 Желание: «{esc(pl.get('text', ''))}»"
+                desc = f"🌠 {who}: «{esc(pl.get('text', ''))}»"
             elif et == "mood":
-                desc = f"🎭 Настроение: {esc(pl.get('label', ''))}" + (f" ({esc(pl.get('note', ''))})" if pl.get("note") else "")
+                desc = f"🎭 {who}: {esc(pl.get('label', ''))}" + (f" ({esc(pl.get('note', ''))})" if pl.get("note") else "")
+            elif et == "gesture":
+                desc = f"🤍 {who} — {esc(pl.get('label', ''))}"
+            elif et == "question_answer":
+                desc = f"💬 {who} ответил(а) на вопрос дня"
+            elif et == "doodle":
+                desc = f"🎨 {who} оставил(а) рисунок"
+            elif et == "decision":
+                desc = f"🎲 {who} выбрал(а): {esc(pl.get('title', ''))}"
             elif et == "coupon":
                 desc = f"🎟️ Купон «{esc(pl.get('title', ''))}» → {pl.get('status', '')}"
             elif et in ("date_add", "date_toggle"):
@@ -291,15 +308,13 @@ def build_events_view(db: LoveDB) -> dict:
             elif et == "memory_add":
                 desc = f"📖 Момент: «{esc(pl.get('title', ''))}»"
             elif et == "genshin_pull":
-                desc = f"✦ Геншин 5★: {esc(pl.get('name', ''))}"
+                desc = f"✦ 5★: {esc(pl.get('name', ''))}"
             elif et == "french_fav":
-                desc = f"🥐 Французский ♥: «{esc(pl.get('fr', ''))}»"
-            elif et == "promise":
-                desc = f"🌟 Зажгла обещание: «{esc(pl.get('text', ''))[:45]}»"
+                desc = f"🥐 «{esc(pl.get('fr', ''))}»"
             elif et == "pulse":
-                desc = f"❤️ Передала тепло (всего: {pl.get('total', '')})"
+                desc = f"🤍 Тепло ({pl.get('total', '')})"
             elif et == "visit":
-                desc = "✨ Открыла наш мир"
+                desc = f"✨ {who or 'Вход'} открыл(а) апп"
             else:
                 desc = f"• {esc(et)}"
             lines.append(f"<code>{ts}</code> {desc}")
@@ -312,20 +327,19 @@ def build_events_view(db: LoveDB) -> dict:
 
 class TelegramAPI:
     def __init__(self, token: str):
+        self.token = token
         self.base = f"https://api.telegram.org/bot{token}/"
+        self.file_base = f"https://api.telegram.org/file/bot{token}/"
         self.curl = shutil.which("curl.exe") or shutil.which("curl")
 
     def _post_curl(self, url: str, body: bytes, timeout: float) -> dict:
         proc = subprocess.run(
             [self.curl, "-sS", "-m", str(int(max(1, timeout))),
              "-H", "Content-Type: application/json", "--data-binary", "@-", url],
-            input=body,
-            capture_output=True,
-            timeout=timeout + 5,
+            input=body, capture_output=True, timeout=timeout + 5,
         )
         if proc.returncode != 0:
-            err = proc.stderr.decode("utf-8", "replace").strip() or f"curl exit {proc.returncode}"
-            raise OSError(err)
+            raise OSError(proc.stderr.decode("utf-8", "replace").strip() or f"curl exit {proc.returncode}")
         return json.loads(proc.stdout.decode("utf-8") or "{}")
 
     def _post_urllib(self, url: str, body: bytes, timeout: float) -> dict:
@@ -351,9 +365,19 @@ class TelegramAPI:
             raise RuntimeError(f"{method}: {data.get('description', 'unknown error')}")
         return data["result"]
 
+    def download_file(self, file_id: str) -> bytes:
+        info = self.call("getFile", file_id=file_id)
+        fp = info["file_path"]
+        url = self.file_base + fp
+        if self.curl:
+            proc = subprocess.run([self.curl, "-sS", "-m", "20", url], capture_output=True, timeout=25)
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout
+        with urllib.request.urlopen(url, timeout=20) as resp:
+            return resp.read()
+
 
 def apply_main_app_link(cfg: Config, me: dict) -> bool:
-    """Если в @BotFather включён Main Mini App и APP_LINK не задан вручную, переключаемся на t.me-ссылку."""
     if cfg.app_link == cfg.app_url and me.get("has_main_web_app") and me.get("username"):
         cfg.app_link = f"https://t.me/{me['username']}?startapp=liza"
         return True
@@ -369,34 +393,33 @@ class LoveAdminBot:
         self.db = db
         self.me: dict = {}
         self.api_url: str = cfg.public_api_url
-        # Состояние ввода для админа (ответ на желание / записка / новый купон)
         self.pending: dict[int, dict] = {}
 
     def live_app_url(self) -> str:
         return build_live_app_url(self.cfg.app_url, self.api_url, self.cfg.api_key)
 
     def live_card_link(self) -> str:
-        # Для кнопок-ссылок (пересылка / inline) добавляем ?api=... если это не t.me-ссылка
         if "t.me/" in self.cfg.app_link:
             return self.cfg.app_link
         return self.live_app_url()
 
-    def notify_admin(self, html_text: str, reply_markup: dict | None = None) -> None:
-        if not self.cfg.admin_id:
+    def notify(self, html_text: str, reply_markup: dict | None = None, target_chat: int | None = None) -> None:
+        chat_id = target_chat or self.cfg.admin_id
+        if not chat_id:
             return
-        params = {"chat_id": self.cfg.admin_id, "text": html_text, "parse_mode": "HTML"}
+        params = {"chat_id": chat_id, "text": html_text, "parse_mode": "HTML"}
         if reply_markup:
             params["reply_markup"] = reply_markup
         try:
             self.api.call("sendMessage", _timeout=12, _retries=3, **params)
         except Exception as e:
-            print(f"⚠️  Уведомление админу не доставлено: {e}")
+            print(f"⚠️  Уведомление ({chat_id}) не доставлено: {e}")
 
     def sync_menu_button(self) -> None:
         try:
             self.api.call(
                 "setChatMenuButton",
-                menu_button={"type": "web_app", "text": "для тебя", "web_app": {"url": self.live_app_url()}},
+                menu_button={"type": "web_app", "text": "Наш мир", "web_app": {"url": self.live_app_url()}},
             )
         except Exception as e:
             print(f"⚠️  setChatMenuButton: {e}")
@@ -406,6 +429,21 @@ class LoveAdminBot:
         self.db.set_kv("last_tunnel_url", new_url)
         print(f"🌐 HTTPS API онлайн: {new_url}")
         self.sync_menu_button()
+
+    def try_sync_avatar(self, role: str, user_id: int) -> None:
+        """Если аватарка ещё не загружена, пробуем забрать фото профиля из Telegram."""
+        if self.db.get_kv(f"avatar_{role}_ver", ""):
+            return
+        try:
+            res = self.api.call("getUserProfilePhotos", _timeout=8, _retries=1, user_id=user_id, limit=1)
+            photos = res.get("photos") or []
+            if photos and photos[0]:
+                file_id = photos[0][-1]["file_id"]
+                raw = self.api.download_file(file_id)
+                save_avatar_bytes(role, raw, self.db)
+                print(f"🖼️  Синхронизирована аватарка {role} из Telegram")
+        except Exception:
+            pass
 
     def _edit_or_send(self, chat_id: int, msg_id: int | None, payload: dict) -> None:
         if msg_id:
@@ -424,7 +462,7 @@ class LoveAdminBot:
         msg_id = msg.get("message_id")
 
         if not self.cfg.is_admin(uid):
-            self.api.call("answerCallbackQuery", callback_query_id=cb["id"], text="Только для админа ❤️")
+            self.api.call("answerCallbackQuery", callback_query_id=cb["id"], text="🔒 Доступ закрыт.")
             return
 
         self.api.call("answerCallbackQuery", callback_query_id=cb["id"])
@@ -434,212 +472,155 @@ class LoveAdminBot:
         if action == "home":
             self.pending.pop(uid, None)
             self._edit_or_send(chat_id, msg_id, build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
-
+        elif action == "avatars":
+            self._edit_or_send(chat_id, msg_id, build_avatars_view(self.db))
+        elif action == "av" and len(parts) > 2 and parts[2] in ("kirill", "liza"):
+            role = parts[2]
+            who = "Кирилла" if role == "kirill" else "Лизы"
+            self.pending[uid] = {"mode": "upload_avatar", "role": role}
+            self.api.call("sendMessage", chat_id=chat_id, text=f"📸 Отправь сюда фото {who} (как обычное фото в Telegram; /cancel — отмена).")
         elif action == "wishes":
             self._edit_or_send(chat_id, msg_id, build_wishes_view(self.db))
-
         elif action == "wdone" and len(parts) > 2:
             wid = int(parts[2])
-            w = self.db.set_wish_status(wid, "done")
-            if w:
-                self.api.call("sendMessage", chat_id=chat_id, text=f"✅ Желание #{wid} отмечено как исполненное!")
+            if self.db.set_wish_status(wid, "done"):
+                self.api.call("sendMessage", chat_id=chat_id, text=f"✅ Желание #{wid} отмечено выполненным.")
             self._edit_or_send(chat_id, msg_id, build_wishes_view(self.db))
-
         elif action == "reply" and len(parts) > 2:
             wid = int(parts[2])
             w = self.db.get_wish(wid)
             if not w:
                 return
             self.pending[uid] = {"mode": "reply_wish", "wish_id": wid}
-            self.api.call(
-                "sendMessage",
-                chat_id=chat_id,
-                text=(
-                    f"💬 Напиши ответ на желание #{wid}:\n<i>«{esc(w['text'])}»</i>\n\n"
-                    "Ответ сохранится в БД и появится у Лизы прямо в карточке желаний (или отправь /cancel)."
-                ),
-                parse_mode="HTML",
-            )
-
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text=f"💬 Напиши ответ на желание #{wid}:\n<i>«{esc(w['text'])}»</i>\n(/cancel — отмена)")
         elif action == "coupons":
             self._edit_or_send(chat_id, msg_id, build_coupons_view(self.db))
-
         elif action == "cdone" and len(parts) > 2:
             self.db.set_coupon_status(parts[2], "done")
             self._edit_or_send(chat_id, msg_id, build_coupons_view(self.db))
-
         elif action == "creset" and len(parts) > 2:
             self.db.set_coupon_status(parts[2], "available")
             self._edit_or_send(chat_id, msg_id, build_coupons_view(self.db))
-
         elif action == "cdel" and len(parts) > 2:
             self.db.delete_coupon(parts[2])
             self._edit_or_send(chat_id, msg_id, build_coupons_view(self.db))
-
         elif action == "cadd":
             self.pending[uid] = {"mode": "add_coupon"}
-            self.api.call(
-                "sendMessage",
-                chat_id=chat_id,
-                text=(
-                    "➕ Напиши новый купон в формате:\n"
-                    "<code>Массаж плеч | В любой вечер без ограничений</code>\n\n"
-                    "(или просто название — описание необязательно; /cancel для отмены)."
-                ),
-                parse_mode="HTML",
-            )
-
-        elif action == "note":
-            self.pending[uid] = {"mode": "set_note"}
-            cur = self.db.get_kv("admin_note", "")
-            extra = f"\n\nСейчас стоит:\n<i>«{esc(cur)}»</i>" if cur else ""
-            self.api.call(
-                "sendMessage",
-                chat_id=chat_id,
-                text=(
-                    "💌 Напиши тёплую записку — она появится на карточке у Лизы.\n"
-                    "Чтобы убрать записку, отправь <code>-</code> (или /cancel)." + extra
-                ),
-                parse_mode="HTML",
-            )
-
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text="➕ Новый купон:\n<code>Название | Описание</code>\n(/cancel — отмена)")
         elif action == "dates":
             self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
-
         elif action == "ddone" and len(parts) > 2:
             self.db.set_date_status(int(parts[2]), "done")
             self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
-
         elif action == "dreset" and len(parts) > 2:
             self.db.set_date_status(int(parts[2]), "idea")
             self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
-
         elif action == "ddel" and len(parts) > 2:
             self.db.delete_date(int(parts[2]))
             self._edit_or_send(chat_id, msg_id, build_dates_view(self.db))
-
         elif action == "dadd":
             self.pending[uid] = {"mode": "add_date"}
-            self.api.call(
-                "sendMessage", chat_id=chat_id, parse_mode="HTML",
-                text="🗺️ Напиши идею свидания:\n<code>Ночной пикник | Плед, чай и звёзды</code>\n(или просто название; /cancel — отмена).",
-            )
-
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text="🗺️ Новая идея:\n<code>Название | Описание</code>\n(/cancel — отмена)")
         elif action == "memories":
             self._edit_or_send(chat_id, msg_id, build_memories_view(self.db))
-
         elif action == "mdel" and len(parts) > 2:
             self.db.delete_memory(int(parts[2]))
             self._edit_or_send(chat_id, msg_id, build_memories_view(self.db))
-
         elif action == "madd":
             self.pending[uid] = {"mode": "add_memory"}
-            self.api.call(
-                "sendMessage", chat_id=chat_id, parse_mode="HTML",
-                text="📖 Напиши момент для нашей истории:\n<code>Июль 2026 | Наша первая прогулка | Тот самый вечер под дождём</code>\n(формат: Дата | Заголовок | Текст, или просто Заголовок | Текст; /cancel — отмена).",
-            )
-
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text="📖 Новый момент:\n<code>Дата | Заголовок | Текст</code>\n(/cancel — отмена)")
+        elif action == "note":
+            self.pending[uid] = {"mode": "set_note"}
+            cur = self.db.get_kv("admin_note", "")
+            extra = f"\n\nСейчас:\n<i>«{esc(cur)}»</i>" if cur else ""
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text="💌 Напиши записку дня (<code>-</code> чтобы убрать; /cancel — отмена)." + extra)
         elif action == "startdate":
             self.pending[uid] = {"mode": "set_start_date"}
-            self.api.call(
-                "sendMessage", chat_id=chat_id, parse_mode="HTML",
-                text="📅 Введи дату начала ваших отношений в формате <code>ГГГГ-ММ-ДД</code> (например <code>2026-04-12</code>) — в мини-аппе сразу пойдёт живой счётчик «мы вместе»!\nОтправь <code>-</code>, чтобы скрыть счётчик.",
-            )
-
+            self.api.call("sendMessage", chat_id=chat_id, parse_mode="HTML",
+                          text="📅 Дата начала в формате <code>ГГГГ-ММ-ДД</code> (сейчас <code>2026-09-11</code>; /cancel — отмена).")
         elif action == "events":
             self._edit_or_send(chat_id, msg_id, build_events_view(self.db))
-
         elif action == "card":
-            # Чистая карточка, которую Кирилл может переслать Лизе
             self.api.call("sendMessage", chat_id=chat_id, **build_gift_card(self.cfg, self.live_card_link(), as_web_app=False))
-
         elif action == "toggle_notify":
             cur = self.db.get_kv("notify_all", "1")
             self.db.set_kv("notify_all", "0" if cur == "1" else "1")
             self._edit_or_send(chat_id, msg_id, build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
 
-    def handle_admin_input(self, chat_id: int, uid: int, text: str) -> bool:
+    def handle_admin_input(self, chat_id: int, uid: int, msg: dict) -> bool:
         task = self.pending.get(uid)
         if not task:
             return False
-        if text.strip() == "/cancel":
+        text = (msg.get("text") or "").strip()
+        if text == "/cancel":
             self.pending.pop(uid, None)
             self.api.call("sendMessage", chat_id=chat_id, text="Отменено.")
             return True
 
         mode = task["mode"]
+        if mode == "upload_avatar":
+            photos = msg.get("photo") or []
+            if not photos:
+                self.api.call("sendMessage", chat_id=chat_id, text="Отправь именно фото (или /cancel).")
+                return True
+            self.pending.pop(uid, None)
+            raw = self.api.download_file(photos[-1]["file_id"])
+            save_avatar_bytes(task["role"], raw, self.db)
+            self.api.call("sendMessage", chat_id=chat_id, text="✅ Аватарка сохранена и сразу обновится в аппе!")
+            self.api.call("sendMessage", chat_id=chat_id, **build_avatars_view(self.db))
+            return True
+
+        if not text:
+            return False
         self.pending.pop(uid, None)
 
         if mode == "reply_wish":
             wid = task["wish_id"]
             w = self.db.reply_wish(wid, text)
-            self.api.call(
-                "sendMessage",
-                chat_id=chat_id,
-                text=f"💌 Ответ на желание #{wid} сохранён — Лиза увидит его в своей открытке!",
-            )
-            # Если мы знаем Telegram ID Лизы (она писала боту), можно мягко сообщить ей
+            self.api.call("sendMessage", chat_id=chat_id, text=f"💌 Записка к желанию #{wid} сохранена.")
             liza_id = self.db.get_kv("liza_id", "")
             if liza_id.isdigit() and w:
-                try:
-                    self.api.call(
-                        "sendMessage",
-                        chat_id=int(liza_id),
-                        text=f"✨ Ответ на твоё желание «{esc(w['text'])}»:\n\n{esc(text)}",
-                        parse_mode="HTML",
-                        reply_markup={"inline_keyboard": [[{"text": self.cfg.button_text, "web_app": {"url": self.live_app_url()}}]]},
-                    )
-                except Exception:
-                    pass
+                self.notify(f"💌 {esc(text)}", {"inline_keyboard": [[{"text": self.cfg.button_text, "web_app": {"url": self.live_app_url()}}]]}, int(liza_id))
             return True
-
         if mode == "set_note":
-            clean = "" if text.strip() == "-" else text.strip()[:260]
+            clean = "" if text == "-" else text[:260]
             self.db.set_kv("admin_note", clean)
-            msg = "💌 Записка обновлена — появится у Лизы при открытии!" if clean else "🗑 Записка убрана."
-            self.api.call("sendMessage", chat_id=chat_id, text=msg)
+            self.api.call("sendMessage", chat_id=chat_id, text="💌 Записка дня обновлена." if clean else "🗑 Записка убрана.")
             self.api.call("sendMessage", chat_id=chat_id, **build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
             return True
-
         if mode == "add_coupon":
             parts = [p.strip() for p in text.split("|", 1)]
-            title = parts[0]
-            descr = parts[1] if len(parts) > 1 else "Личный купон от меня ❤️"
-            c = self.db.add_coupon(title, descr, icon="🎀")
-            self.api.call("sendMessage", chat_id=chat_id, text=f"🎀 Купон «{c['title']}» добавлен в БД и сразу появится у Лизы!")
+            c = self.db.add_coupon(parts[0], parts[1] if len(parts) > 1 else "", icon="🎀")
+            self.api.call("sendMessage", chat_id=chat_id, text=f"🎀 Купон «{c['title']}» добавлен.")
             self.api.call("sendMessage", chat_id=chat_id, **build_coupons_view(self.db))
             return True
-
         if mode == "add_date":
             parts = [p.strip() for p in text.split("|", 1)]
-            d = self.db.add_date(parts[0], parts[1] if len(parts) > 1 else "", icon="✨", author="Кирилл", status="idea")
-            self.api.call("sendMessage", chat_id=chat_id, text=f"🗺️ Идея «{d['title']}» добавлена в копилку свиданий!")
+            d = self.db.add_date(parts[0], parts[1] if len(parts) > 1 else "", icon="•", author="Кирилл", status="idea")
+            self.api.call("sendMessage", chat_id=chat_id, text=f"🗺️ Идея «{d['title']}» добавлена.")
             self.api.call("sendMessage", chat_id=chat_id, **build_dates_view(self.db))
             return True
-
         if mode == "add_memory":
             parts = [p.strip() for p in text.split("|")]
-            if len(parts) >= 3:
-                dlabel, title, body = parts[0], parts[1], parts[2]
-            elif len(parts) == 2:
-                dlabel, title, body = "2026", parts[0], parts[1]
-            else:
-                dlabel, title, body = "2026", parts[0], ""
-            m = self.db.add_memory(title, body, date_label=dlabel, icon="✨", author="Кирилл")
-            self.api.call("sendMessage", chat_id=chat_id, text=f"📖 Момент «{m['title']}» добавлен в вашу историю!")
+            dlabel, title, body = (parts[0], parts[1], parts[2]) if len(parts) >= 3 else (("2027", parts[0], parts[1]) if len(parts) == 2 else ("2027", parts[0], ""))
+            m = self.db.add_memory(title, body, date_label=dlabel, icon="•", author="Кирилл")
+            self.api.call("sendMessage", chat_id=chat_id, text=f"📖 Момент «{m['title']}» добавлен.")
             self.api.call("sendMessage", chat_id=chat_id, **build_memories_view(self.db))
             return True
-
         if mode == "set_start_date":
-            val = "" if text.strip() == "-" else text.strip()
+            val = "" if text == "-" else text
             if val and (len(val) != 10 or val[4] != "-" or val[7] != "-"):
-                self.api.call("sendMessage", chat_id=chat_id, text="⚠️ Нужен формат ГГГГ-ММ-ДД, например 2026-05-14.")
+                self.api.call("sendMessage", chat_id=chat_id, text="⚠️ Нужен формат ГГГГ-ММ-ДД.")
                 return True
             self.db.set_kv("start_date", val)
-            self.api.call("sendMessage", chat_id=chat_id, text=(f"📅 Дата установлена: {val} — живой счётчик включён!" if val else "📅 Дата сброшена."))
+            self.api.call("sendMessage", chat_id=chat_id, text=f"📅 Дата обновлена: {val or 'сброшена'}.")
             self.api.call("sendMessage", chat_id=chat_id, **build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
             return True
-
         return False
 
     def handle_update(self, upd: dict) -> None:
@@ -649,7 +630,8 @@ class LoveAdminBot:
 
         if "inline_query" in upd:
             iq = upd["inline_query"]
-            results = build_inline_results(iq.get("query", ""), self.cfg, self.live_card_link()) if self.cfg.is_allowed(iq["from"]["id"]) else []
+            role = resolve_user_role(iq.get("from"), self.cfg.admin_id, self.cfg.allowed_ids, self.cfg.allowed_usernames, self.db)
+            results = build_inline_results(iq.get("query", ""), self.cfg, self.live_card_link()) if role else []
             self.api.call("answerInlineQuery", _timeout=10, _retries=2, inline_query_id=iq["id"], results=results, cache_time=0, is_personal=True)
             return
 
@@ -657,30 +639,36 @@ class LoveAdminBot:
         if not msg or msg.get("chat", {}).get("type") != "private":
             return
 
-        user = msg.get("from", {})
+        user = msg.get("from") or {}
         uid = user.get("id")
-        uname = user.get("first_name") or "Лиза"
+        uname = user.get("first_name") or ""
+        username = user.get("username") or ""
         text = (msg.get("text") or "").strip()
         chat_id = msg["chat"]["id"]
-        print(f"💬 {uname} (id {uid}): {text!r}")
+        print(f"💬 {uname} (@{username}, id {uid}): {text!r}")
 
-        if self.cfg.is_admin(uid):
-            if self.handle_admin_input(chat_id, uid, text):
+        # Строгий доступ: ТОЛЬКО Кирилл и Лиза (@cherby0)
+        role = resolve_user_role(user, self.cfg.admin_id, self.cfg.allowed_ids, self.cfg.allowed_usernames, self.db)
+        if not role:
+            self.api.call("sendMessage", chat_id=chat_id, text="🔒 Доступ закрыт.")
+            self.notify(f"🔒 Попытка входа от постороннего: {esc(uname)} (@{esc(username)}, id <code>{uid}</code>)", None, self.cfg.admin_id)
+            return
+
+        self.try_sync_avatar(role, uid)
+
+        if role == "kirill":
+            if self.handle_admin_input(chat_id, uid, msg):
                 return
             if text in ("/card", "/gift"):
                 self.api.call("sendMessage", chat_id=chat_id, **build_gift_card(self.cfg, self.live_card_link(), as_web_app=False))
                 return
-            # Для админа /start и /admin сразу открывают панель управления любовью
             self.api.call("sendMessage", chat_id=chat_id, **build_admin_home(self.db, self.live_app_url(), bool(self.api_url)))
             return
 
-        # Для Лизы (и любых гостей): убрали приветственное сообщение — только чистая карточка!
-        if uid:
-            self.db.set_kv("liza_id", str(uid))
-            self.db.set_kv("liza_name", uname)
+        # Лиза (@cherby0): без приветственной стены текста — только чистая карточка
         self.api.call("sendMessage", chat_id=chat_id, **build_start_message(self.cfg, self.me.get("username", ""), self.live_app_url()))
         if self.db.get_kv("notify_all", "1") == "1":
-            self.notify_admin(f"💌 <b>{esc(uname)}</b> открыла бота!")
+            self.notify(f"💌 <b>{esc(uname or 'Лиза')}</b> открыла бота.", None, self.cfg.admin_id)
 
 
 # ------------------------------------------------------------------ main ----
@@ -688,7 +676,7 @@ class LoveAdminBot:
 def setup(bot: LoveAdminBot) -> dict:
     me = bot.api.call("getMe")
     bot.me = me
-    print(f"🤖 Бот @{me['username']} запущен (Админ нашей любви).")
+    print(f"🤖 Бот @{me['username']} запущен (закрытый доступ: Кирилл + @cherby0).")
     if apply_main_app_link(bot.cfg, me):
         print(f"✨ Нативный Mini App: {bot.cfg.app_link}")
     bot.api.call("deleteWebhook")
@@ -704,7 +692,6 @@ def main() -> None:
     cfg = Config.from_env(load_env(HERE / ".env"))
     db = LoveDB(HERE / "love.db")
 
-    # Если API_KEY не указан в .env — генерируем один раз и храним в БД
     if not cfg.api_key:
         saved = db.get_kv("api_key", "")
         if not saved:
@@ -716,17 +703,18 @@ def main() -> None:
     bot = LoveAdminBot(api, cfg, db)
     setup(bot)
 
-    # 1. Запускаем локальный API-сервер + SQLite
-    start_api_server(cfg.api_port, db, cfg.api_key, cfg.token, cfg.admin_id, bot.notify_admin)
+    start_api_server(
+        cfg.api_port, db, cfg.api_key, cfg.token, cfg.admin_id, bot.notify,
+        allowed_ids=cfg.allowed_ids, allowed_usernames=cfg.allowed_usernames,
+    )
     print(f"🗄️  БД SQLite: {db.path} · API: http://127.0.0.1:{cfg.api_port}")
 
-    # 2. Запускаем HTTPS-туннель (если не задан свой PUBLIC_API_URL)
     tunnel = None
     if not cfg.public_api_url and cfg.auto_tunnel:
         tunnel = SSHTunnel(cfg.api_port, bot.on_tunnel_url)
         tunnel.start(wait_seconds=12.0)
 
-    print(f"❤️  Готово! Живая ссылка открытки: {bot.live_app_url()}")
+    print(f"❤️  Живая ссылка (для двоих): {bot.live_app_url()}")
 
     offset = None
     last_check = time.monotonic()

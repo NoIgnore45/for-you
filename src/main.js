@@ -115,8 +115,8 @@
     try {
       tg.ready();
       tg.expand();
-      tg.setHeaderColor && tg.setHeaderColor('#05050a');
-      tg.setBackgroundColor && tg.setBackgroundColor('#05050a');
+      tg.setHeaderColor && tg.setHeaderColor('#09090d');
+      tg.setBackgroundColor && tg.setBackgroundColor('#09090d');
       tg.disableVerticalSwipes && tg.disableVerticalSwipes();
     } catch (e) { /* вне Telegram */ }
   }
@@ -381,7 +381,7 @@
 
   /* ---------- Отрисовка ---------- */
   function drawStars(t) {
-    ctx.fillStyle = mode === 'hub' ? '#05050b' : '#010103';
+    ctx.fillStyle = mode === 'hub' ? '#09090d' : '#010103';
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < bgStars.length; i++) {
@@ -396,16 +396,14 @@
       ctx.fill();
     }
     if (mode === 'hub') {
-      // Мягкая живая туманность позади Хаба «Наш мир»
+      // Очень сдержанное тёплое свечение (без кислотного неона)
       const r1 = Math.min(W, H) * 0.72;
-      const driftX = Math.sin(t * 0.22) * 35;
-      const driftY = Math.cos(t * 0.17) * 25;
-      ctx.globalAlpha = 0.13;
-      ctx.drawImage(SPRITES.rose, W * 0.2 + driftX - r1, H * 0.16 + driftY - r1, r1 * 2, r1 * 2);
-      ctx.globalAlpha = 0.1;
-      ctx.drawImage(SPRITES.gold, W * 0.82 - driftX - r1, H * 0.72 - driftY - r1, r1 * 2, r1 * 2);
-      ctx.globalAlpha = 0.07;
-      ctx.drawImage(SPRITES.mint, W * 0.5 - r1, H * 0.45 - r1, r1 * 2, r1 * 2);
+      const driftX = Math.sin(t * 0.16) * 24;
+      const driftY = Math.cos(t * 0.12) * 18;
+      ctx.globalAlpha = 0.06;
+      ctx.drawImage(SPRITES.rose, W * 0.18 + driftX - r1, H * 0.16 + driftY - r1, r1 * 2, r1 * 2);
+      ctx.globalAlpha = 0.055;
+      ctx.drawImage(SPRITES.gold, W * 0.84 - driftX - r1, H * 0.74 - driftY - r1, r1 * 2, r1 * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -916,23 +914,55 @@
     getMode: () => mode,
   };
 
-  /* ---------- Старт ---------- */
+  /* ---------- Старт с проверкой доступа и экраном загрузки ---------- */
   function start() {
+    const Gate = window.LoveGate;
+    const Api = window.LoveApi;
+    const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+    const isLocal = location.protocol === 'file:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    const roleHint = params.get('as') || '';
+
+    const access = Gate
+      ? Gate.evaluateAccess({
+          tgUser,
+          cfgAccess: CFG.access,
+          hasKey: Api && Api.hasKey && Api.hasKey(),
+          isLocal,
+          roleHint,
+        })
+      : { allowed: true, role: 'liza' };
+
+    if ((params.get('lock') === '1' && isLocal) || !access.allowed) {
+      if (Gate) Gate.showLock(params.get('lock') === '1' ? 'not_allowed' : access.reason);
+      return;
+    }
+
     hubStart = performance.now();
     build();
     setMode(mode, seek);
+
+    const forceSplash = params.get('splash') === '1';
+    const skipSplash = params.get('nosplash') === '1' || (paused && !forceSplash) || mode === 'recap';
+    if (Gate && !skipSplash) {
+      Gate.runSplash(CFG, { startDate: CFG.startDate, hold: paused && forceSplash, durationMs: 3400 });
+    }
+
     if ((seek > 0 || startCards) && mode === 'recap') {
       document.body.classList.add('instant');
       updateRecapDom(seek);
       if (startCards && deck) deck.open(startCardIdx);
       requestAnimationFrame(() => document.body.classList.remove('instant'));
     }
-    if (window.LoveHub && window.LoveHub.init) window.LoveHub.init();
+    if (window.LoveHub && window.LoveHub.init) window.LoveHub.init(access);
     requestAnimationFrame(frame);
   }
   const fontsReady = document.fonts
     ? Promise.race([
-        Promise.all([document.fonts.load('600 12px "JetBrains Mono"'), document.fonts.load('800 20px "Nunito"')]),
+        Promise.all([
+          document.fonts.load('600 12px "JetBrains Mono"'),
+          document.fonts.load('500 28px "Cormorant Garamond"'),
+          document.fonts.load('500 14px "Manrope"'),
+        ]),
         new Promise((r) => setTimeout(r, 1500)),
       ])
     : Promise.resolve();

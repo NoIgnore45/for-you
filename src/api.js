@@ -1,7 +1,6 @@
 /**
- * Клиент связи мини-аппа с бэкендом бота «Админ нашей любви» (SQLite + ЛС Кириллу).
- * Берёт адрес API из ?api=...&k=... (или из текущего origin, если открыто напрямую с сервера),
- * кэширует в localStorage и аккуратно буферизует неотправленные желания, если сервер временно офлайн.
+ * Клиент защищённого API пространства для двоих.
+ * Поддерживает проверку доступа (403 -> блокировка), отдачу аватарок и синхронизацию состояния.
  */
 (function (root) {
   'use strict';
@@ -13,8 +12,8 @@
   const params = new URLSearchParams(location.search);
   let apiBase = (params.get('api') || '').trim().replace(/\/+$/, '');
   let apiKey = (params.get('k') || '').trim();
+  const roleOverride = (params.get('as') || '').trim();
 
-  // Если открыто напрямую с локального сервера бота или туннеля — используем тот же origin
   if (!apiBase && location.protocol.startsWith('http') && !location.hostname.endsWith('github.io')) {
     apiBase = location.origin;
   }
@@ -24,13 +23,14 @@
     else apiBase = localStorage.getItem(KEY_API) || '';
     if (apiKey) localStorage.setItem(KEY_SECRET, apiKey);
     else apiKey = localStorage.getItem(KEY_SECRET) || '';
-  } catch (e) { /* приватный режим */ }
+  } catch (e) { /* noop */ }
 
   function getTgContext() {
     const tg = window.Telegram && window.Telegram.WebApp;
     const user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
     return {
       initData: (tg && tg.initData) || '',
+      user: user || null,
       userId: user ? user.id : null,
       userName: user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : '',
     };
@@ -44,6 +44,14 @@
     return h;
   }
 
+  function avatarUrl(role, ver) {
+    if (!apiBase || !ver) return '';
+    const q = new URLSearchParams();
+    if (apiKey) q.set('k', apiKey);
+    q.set('v', String(ver));
+    return `${apiBase}/api/avatar/${role}?${q.toString()}`;
+  }
+
   function readQueue() {
     try { return JSON.parse(localStorage.getItem(KEY_QUEUE) || '[]'); } catch (e) { return []; }
   }
@@ -51,21 +59,25 @@
     try { localStorage.setItem(KEY_QUEUE, JSON.stringify(q.slice(-20))); } catch (e) { /* noop */ }
   }
 
-  async function fetchState() {
+  async function fetchState(dayKey) {
     if (!apiBase) return null;
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 7000);
-      const url = `${apiBase}/api/state${apiKey ? `?k=${encodeURIComponent(apiKey)}` : ''}`;
-      const resp = await fetch(url, { headers: buildHeaders(), signal: ctrl.signal });
+      const q = new URLSearchParams();
+      if (apiKey) q.set('k', apiKey);
+      if (dayKey) q.set('day', dayKey);
+      if (roleOverride) q.set('as', roleOverride);
+      const resp = await fetch(`${apiBase}/api/state?${q.toString()}`, { headers: buildHeaders(), signal: ctrl.signal });
       clearTimeout(timer);
+      if (resp.status === 403) return { forbidden: true };
       if (!resp.ok) return null;
       const data = await resp.json();
       if (data && data.ok) {
         flushQueue();
         return data.state;
       }
-    } catch (e) { /* офлайн — работаем локально */ }
+    } catch (e) { /* офлайн */ }
     return null;
   }
 
@@ -83,13 +95,14 @@
       type,
       payload: payload || {},
       key: apiKey,
+      role: roleOverride || undefined,
       init_data: ctx.initData,
       user_id: ctx.userId,
       user_name: ctx.userName,
     };
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const timer = setTimeout(() => ctrl.abort(), 9000);
       const resp = await fetch(`${apiBase}/api/event`, {
         method: 'POST',
         headers: buildHeaders(),
@@ -97,8 +110,8 @@
         signal: ctrl.signal,
       });
       clearTimeout(timer);
-      const data = await resp.json();
-      return data;
+      if (resp.status === 403) return { ok: false, forbidden: true };
+      return await resp.json();
     } catch (e) {
       if (queueIfOffline) {
         const q = readQueue();
@@ -123,6 +136,8 @@
 
   root.LoveApi = {
     isConfigured: () => Boolean(apiBase),
+    hasKey: () => Boolean(apiKey),
+    avatarUrl,
     fetchState,
     sendEvent,
     flushQueue,
