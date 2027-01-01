@@ -21,7 +21,8 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from db import LoveDB
-from server import resolve_user_role, save_avatar_bytes, start_api_server
+import music_api
+from server import MUSIC_DIR, resolve_user_role, save_avatar_bytes, start_api_server
 from tunnel import SSHTunnel
 
 
@@ -54,6 +55,9 @@ class Config:
     button_text: str = "открыть"
     allowed_ids: set = field(default_factory=set)
     allowed_usernames: set = field(default_factory=lambda: {"noignore1", "cherby0"})
+    ai_api_url: str = "https://openrouter.ai/api/v1/chat/completions"
+    ai_api_key: str = ""
+    ai_model: str = "google/gemini-2.5-flash"
 
     @classmethod
     def from_env(cls, env: dict) -> "Config":
@@ -84,6 +88,9 @@ class Config:
             button_text=env.get("BUTTON_TEXT") or cls.button_text,
             allowed_ids=ids,
             allowed_usernames=names,
+            ai_api_url=env.get("AI_API_URL", "").strip() or cls.ai_api_url,
+            ai_api_key=env.get("AI_API_KEY", "").strip(),
+            ai_model=env.get("AI_MODEL", "").strip() or cls.ai_model,
         )
 
     def is_admin(self, user_id: int | None) -> bool:
@@ -370,11 +377,33 @@ class TelegramAPI:
         fp = info["file_path"]
         url = self.file_base + fp
         if self.curl:
-            proc = subprocess.run([self.curl, "-sS", "-m", "20", url], capture_output=True, timeout=25)
+            proc = subprocess.run([self.curl, "-sS", "-m", "35", url], capture_output=True, timeout=40)
             if proc.returncode == 0 and proc.stdout:
                 return proc.stdout
-        with urllib.request.urlopen(url, timeout=20) as resp:
+        with urllib.request.urlopen(url, timeout=35) as resp:
             return resp.read()
+
+    def send_audio(self, chat_id: int, file_path: Path, title: str = "", performer: str = "") -> dict:
+        url = self.base + "sendAudio"
+        if not self.curl:
+            raise RuntimeError("curl_required_for_audio")
+        cmd = [
+            self.curl, "-sS", "-m", "45",
+            "-F", f"chat_id={chat_id}",
+            "-F", f"audio=@{str(file_path)}",
+        ]
+        if title:
+            cmd.extend(["-F", f"title={title[:64]}"])
+        if performer:
+            cmd.extend(["-F", f"performer={performer[:64]}"])
+        cmd.append(url)
+        proc = subprocess.run(cmd, capture_output=True, timeout=50)
+        if proc.returncode != 0:
+            raise OSError(proc.stderr.decode("utf-8", "replace").strip() or f"curl {proc.returncode}")
+        data = json.loads(proc.stdout.decode("utf-8") or "{}")
+        if not data.get("ok"):
+            raise RuntimeError(data.get("description", "sendAudio failed"))
+        return data["result"]
 
 
 def apply_main_app_link(cfg: Config, me: dict) -> bool:
@@ -656,6 +685,38 @@ class LoveAdminBot:
 
         self.try_sync_avatar(role, uid)
 
+        # Если Кирилл или Лиза прислали/переслали аудио — сразу сохраняем полную песню в общий плейлист!
+        audio = msg.get("audio")
+        if audio and audio.get("file_id"):
+            try:
+                raw = self.api.download_file(audio["file_id"])
+                title = (audio.get("title") or audio.get("file_name") or "Песня").rsplit(".", 1)[0][:120]
+                artist = (audio.get("performer") or "").strip()[:100]
+                cover = ""
+                try:
+                    found = music_api.search_deezer(f"{artist} {title}".strip(), limit=1)
+                    if found:
+                        cover = found[0].get("cover_url", "")
+                except Exception:
+                    pass
+                who_name = "Кирилл" if role == "kirill" else (uname or "Лиза")
+                tr = self.db.add_track(
+                    title=title, artist=artist, cover_url=cover, source="telegram",
+                    duration=int(audio.get("duration") or 0), is_full=True, added_by=who_name,
+                )
+                MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+                fname = f"track_{tr['id']}.mp3"
+                (MUSIC_DIR / fname).write_bytes(raw)
+                self.db.set_track_local_file(tr["id"], fname)
+                lbl = f"{artist} — {title}" if artist else title
+                self.api.call("sendMessage", chat_id=chat_id, text=f"🎵 Добавлено в общий плейлист: {lbl}")
+                other = self.cfg.admin_id if role == "liza" else (int(self.db.get_kv("liza_id", "0")) if self.db.get_kv("liza_id", "").isdigit() else None)
+                if other and other != chat_id:
+                    self.notify(f"🎵 <b>{esc(who_name)}</b> добавил(а) полную песню: <b>{esc(lbl)}</b>", None, other)
+            except Exception as e:
+                self.api.call("sendMessage", chat_id=chat_id, text=f"⚠️ Не удалось сохранить трек: {e}")
+            return
+
         if role == "kirill":
             if self.handle_admin_input(chat_id, uid, msg):
                 return
@@ -703,9 +764,11 @@ def main() -> None:
     bot = LoveAdminBot(api, cfg, db)
     setup(bot)
 
+    ai_cfg = {"api_url": cfg.ai_api_url, "api_key": cfg.ai_api_key, "model": cfg.ai_model}
     start_api_server(
         cfg.api_port, db, cfg.api_key, cfg.token, cfg.admin_id, bot.notify,
         allowed_ids=cfg.allowed_ids, allowed_usernames=cfg.allowed_usernames,
+        ai_cfg=ai_cfg, on_send_audio=api.send_audio,
     )
     print(f"🗄️  БД SQLite: {db.path} · API: http://127.0.0.1:{cfg.api_port}")
 

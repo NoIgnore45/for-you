@@ -24,19 +24,27 @@
   const ST_GENSHIN = 'liza_genshin_v1';
   const ST_DOODLES = 'liza_doodles_v1';
   const ST_DAILY = 'liza_daily_v1';
+  const ST_RESIN = 'liza_resin_v1';
+  const ST_PITY = 'liza_pity_v1';
 
   let activeApplier = null;
 
   /* ---------- Тонкие 1.5px SVG-иконки (вместо спама эмодзи) ---------- */
   const ICO = {
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    tools: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
     plans: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.4L20 10l-4.5 3.6 1.4 5.9L12 16.3 7.1 19.5l1.4-5.9L4 10l5.8-1.6z"/></svg>',
     together: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
-    cozy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
     heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.7-9.2-9.2C1.5 7.8 4 4.5 7.5 4.5c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 3.5 0 6 3.3 4.7 6.8-1.7 4.5-9.2 9.2-9.2 9.2z"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
     camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
@@ -126,10 +134,13 @@
     const Api = window.LoveApi;
     const Scene = window.LoveScene;
     const Gate = window.LoveGate;
+    const Tools = window.LoveTools;
 
     const rootEl = document.getElementById('hub');
     const contentEl = document.getElementById('hub-content');
     const navEl = document.getElementById('hub-nav');
+    const miniPlayerEl = document.getElementById('mini-player');
+    const audioEl = document.getElementById('global-audio');
     const recapPill = document.getElementById('hub-recap-pill');
     const brandBtn = document.getElementById('hub-brand-btn');
     if (!rootEl || !contentEl || !navEl) return;
@@ -141,20 +152,25 @@
     const initFrIdx = dailyItem ? Math.max(0, frCard.items.indexOf(dailyItem)) : 0;
 
     const params = new URLSearchParams(location.search);
-    const initTab = params.get('tab') || 'home';
+    const rawInitTab = params.get('tab') || 'home';
+    const initTab = rawInitTab === 'cozy' ? 'tools' : rawInitTab;
     const initSub = params.get('sub') || 'wishes';
+    const initToolSub = params.get('tool') || (rawInitTab === 'cozy' ? 'focus' : 'french');
     const dk = todayKey();
     const todayQuestion = getDailyQuestion(CFG.dailyQuestions);
     const fortunesList = CFG.fortunes || [];
     const initFortuneIdx = fortunesList.length
       ? Math.abs(Math.floor(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 86400000)) % fortunesList.length
       : 0;
-    const TABS = ['home', 'plans', 'together', 'cozy'];
+    const TABS = ['home', 'music', 'tools', 'plans', 'together'];
+    const savedResin = readStore(ST_RESIN, { val: 80, at: Date.now() });
+    const savedPity = readStore(ST_PITY, { primos: 3200, fates: 5, pity: 35, guaranteed: false });
 
     const state = {
       role: (accessInfo && accessInfo.role) || 'liza',
       tab: TABS.includes(initTab) ? initTab : 'home',
       planSub: ['wishes', 'coupons', 'dates'].includes(initSub) ? initSub : 'wishes',
+      toolSub: ['ai', 'french', 'genshin', 'focus'].includes(initToolSub) ? initToolSub : 'french',
       navDir: 'none',
       animateEntry: true,
       animateSub: false,
@@ -170,6 +186,43 @@
       coinPrevDeg: 0,
       coinDeg: 0,
       coinResult: '',
+      // Музыка
+      tracks: [],
+      musicQuery: '',
+      musicSrc: 'all',
+      musicSearching: false,
+      musicResults: [],
+      musicUrlFormOpen: false,
+      musicUrlDraft: '',
+      musicTitleDraft: '',
+      musicArtistDraft: '',
+      musicToast: '',
+      nowPlaying: null, // { id?, title, artist, cover_url, srcUrl, isPreview? }
+      isPlaying: false,
+      audioCurrent: 0,
+      audioDuration: 0,
+      // Инструменты (Переводчик, ИИ, Геншин, Помодоро)
+      trDir: 'ru-fr',
+      trDraft: '',
+      trResult: null,
+      trBusy: false,
+      aiConfigured: false,
+      aiMode: 'french',
+      aiDraft: '',
+      aiBusy: false,
+      aiError: '',
+      aiMessages: [],
+      resinVal: savedResin.val,
+      resinAt: savedResin.at,
+      resinInput: String(savedResin.val),
+      pityPrimos: String(savedPity.primos),
+      pityFates: String(savedPity.fates),
+      pityCur: String(savedPity.pity),
+      pityGuar: Boolean(savedPity.guaranteed),
+      pomoTotal: 25 * 60,
+      pomoLeft: 25 * 60,
+      pomoRunning: false,
+      pomoDone: false,
       adminNote: '',
       noteEditOpen: false,
       noteDraft: '',
@@ -248,6 +301,9 @@
       if (st.statuses && typeof st.statuses === 'object') state.statuses = st.statuses;
       if (st.daily && st.daily.day_key === dk) { state.daily = st.daily; writeStore(ST_DAILY, st.daily); }
       if (Array.isArray(st.doodles)) { state.doodles = st.doodles; writeStore(ST_DOODLES, st.doodles); }
+      if (Array.isArray(st.tracks)) state.tracks = st.tracks;
+      if (typeof st.ai_configured === 'boolean') state.aiConfigured = st.ai_configured;
+      if (Array.isArray(st.ai_messages)) state.aiMessages = st.ai_messages;
       if (Array.isArray(st.wishes)) { state.wishes = st.wishes; writeStore(ST_WISHES, st.wishes); }
       if (Array.isArray(st.coupons) && st.coupons.length) { state.coupons = st.coupons; writeStore(ST_COUPONS, st.coupons); }
       if (Array.isArray(st.dates) && st.dates.length) { state.dates = st.dates; writeStore(ST_DATES, st.dates); }
@@ -307,11 +363,16 @@
             <div class="pp-info">
               <div class="pp-name">${esc(name)}${isPartner ? '<span class="tap-dot" aria-hidden="true"></span>' : ''}</div>
               <div class="pp-status">${st ? esc(st.mood_label) : 'рядом'}</div>
-              ${st && st.note ? `<div class="pp-note">«${esc(st.note)}»</div>` : (isPartner ? '<div class="pp-hint">нажми · тук-тук</div>' : '')}
+              ${isPartner ? '<div class="pp-hint">нажми · тук-тук</div>' : ''}
             </div>
           </div>
         `;
       };
+
+      const statusNotes = [
+        stK && stK.note ? { who: CFG.names.kirill || 'Кирилл', text: stK.note } : null,
+        stL && stL.note ? { who: CFG.names.liza || 'Лиза', text: stL.note } : null,
+      ].filter(Boolean);
 
       return `
         <section class="${sectionCls()}">
@@ -327,7 +388,7 @@
             ` : ''}
           </div>
 
-          <!-- Двое: живые статусы обоих + игривый «тук-тук» по аватарке партнёра -->
+          <!-- Двое: живые статусы обоих + полное чтение длинных подписей -->
           <div class="card stagger" style="--i:1">
             <div class="card-head-row">
               <span class="label">Сейчас</span>
@@ -337,6 +398,13 @@
               ${renderPerson('kirill', stK)}
               ${renderPerson('liza', stL)}
             </div>
+            ${statusNotes.length ? `
+              <div class="status-notes-strip">
+                ${statusNotes.map((n) => `
+                  <div class="sn-row"><span class="sn-who">${esc(n.who)}:</span> <span class="sn-text">«${esc(n.text)}»</span></div>
+                `).join('')}
+              </div>
+            ` : ''}
             <div class="chip-row">
               ${(CFG.moods || []).map((m) => `
                 <button type="button" class="pill${mySt && mySt.mood_id === m.id ? ' on' : ''}" data-hub="pick-mood" data-id="${esc(m.id)}">${esc(m.label)}</button>
@@ -690,27 +758,176 @@
       `;
     }
 
-    function renderCozyTab() {
-      const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
-      const frItem = (frCard.items || [])[state.frenchIdx] || null;
-      const isFrFav = state.frenchFavs.includes(state.frenchIdx);
-      const gItems = gCard.items || [];
-      const gLast = state.genshinLast;
+    /* ---------------- Вкладка «Музыка» (поиск по API, плеер, скачивание) ---------------- */
+    function renderMusicTab() {
+      const fmtDur = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const srcs = [['all', 'Все'], ['audius', 'Полные'], ['deezer', 'Каталог']];
 
       return `
         <section class="${sectionCls()}">
-          <!-- Поддержка -->
-          <div class="card card-paper">
-            <span class="label rose">Если устала</span>
-            <p class="editorial-quote">${esc(comfortText)}</p>
-            <button type="button" class="btn-outline" data-hub="next-comfort">Другие слова</button>
+          <div class="card stagger" style="--i:0">
+            <div class="card-head-row">
+              <span class="label accent">Поиск песен по API</span>
+              <button type="button" class="link-btn" data-hub="toggle-url-form">${state.musicUrlFormOpen ? 'закрыть' : '+ по ссылке'}</button>
+            </div>
+            <div class="search-row">
+              <input type="text" class="field" data-bind="musicQuery" maxlength="100" placeholder="Название или исполнитель (например Stromae)…" value="${esc(state.musicQuery)}">
+              <button type="button" class="btn-go" data-hub="music-search" ${state.musicSearching ? 'disabled' : ''}>${state.musicSearching ? '…' : 'Найти'}</button>
+            </div>
+            <div class="chip-row">
+              ${srcs.map(([k, lbl]) => `<button type="button" class="pill${state.musicSrc === k ? ' on' : ''}" data-hub="music-src" data-src="${k}">${lbl}</button>`).join('')}
+            </div>
+
+            ${state.musicUrlFormOpen ? `
+              <div class="stack-sm form-pad">
+                <input type="url" class="field subtle" data-bind="musicUrlDraft" placeholder="Прямая ссылка на .mp3 / .m4a…" value="${esc(state.musicUrlDraft)}">
+                <div class="two-btns">
+                  <input type="text" class="field subtle" data-bind="musicArtistDraft" maxlength="80" placeholder="Исполнитель" value="${esc(state.musicArtistDraft)}">
+                  <input type="text" class="field subtle" data-bind="musicTitleDraft" maxlength="100" placeholder="Название" value="${esc(state.musicTitleDraft)}">
+                </div>
+                <button type="button" class="btn-accent" data-hub="music-add-url">Добавить трек</button>
+              </div>
+            ` : ''}
+
+            ${state.musicResults.length ? `
+              <div class="track-list">
+                ${state.musicResults.map((r, i) => {
+                  const playingThis = state.nowPlaying && state.nowPlaying.srcUrl === r.audio_url && state.isPlaying;
+                  return `
+                    <div class="track-item">
+                      <button type="button" class="track-cover" data-hub="music-preview" data-idx="${i}" aria-label="Слушать">
+                        ${r.cover_url ? `<img src="${esc(r.cover_url)}" alt="">` : `<span class="tc-ico">${ICO.music}</span>`}
+                        <span class="tc-play">${playingThis ? ICO.pause : ICO.play}</span>
+                      </button>
+                      <div class="track-meta">
+                        <div class="tm-title">${esc(r.title)}</div>
+                        <div class="tm-sub">${esc(r.artist || r.source)} · <span class="badge-sm${r.is_full ? ' full' : ''}">${r.is_full ? 'полная' : '30 сек'}</span></div>
+                      </div>
+                      <button type="button" class="pill-act" data-hub="music-add-res" data-idx="${i}">+ В плейлист</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+            ${state.musicToast ? `<div class="soft-toast">${esc(state.musicToast)}</div>` : ''}
+            <p class="hint-tip">Полную песню можно также просто переслать аудиофайлом в бота — она сама появится здесь.</p>
           </div>
 
-          <!-- Французский -->
+          <div class="card stagger" style="--i:1">
+            <div class="card-head-row">
+              <span class="label">Наш плейлист</span>
+              <span class="mono-dim">${state.tracks.length}</span>
+            </div>
+            ${state.tracks.length ? `
+              <div class="track-list">
+                ${state.tracks.map((tr) => {
+                  const isCur = state.nowPlaying && state.nowPlaying.id === tr.id;
+                  const playingThis = isCur && state.isPlaying;
+                  const dlUrl = Api && Api.trackDownloadUrl ? Api.trackDownloadUrl(tr.id) : '';
+                  const pct = isCur && state.audioDuration > 0 ? Math.min(100, (state.audioCurrent / state.audioDuration) * 100) : 0;
+                  return `
+                    <div class="track-item saved${isCur ? ' active' : ''}">
+                      <button type="button" class="track-cover" data-hub="track-play" data-id="${tr.id}" aria-label="Играть">
+                        ${tr.cover_url ? `<img src="${esc(tr.cover_url)}" alt="">` : `<span class="tc-ico">${ICO.music}</span>`}
+                        <span class="tc-play">${playingThis ? ICO.pause : ICO.play}</span>
+                      </button>
+                      <div class="track-meta">
+                        <div class="tm-title">${esc(tr.title)}</div>
+                        <div class="tm-sub">${esc(tr.artist || 'Трек')}${tr.duration ? ` · ${fmtDur(tr.duration)}` : ''} · <span class="badge-sm${tr.is_full ? ' full' : ''}">${tr.is_full ? 'полная' : 'отрывок'}</span></div>
+                        ${isCur ? `<div class="track-prog"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
+                      </div>
+                      <div class="track-btns">
+                        ${dlUrl ? `<a class="icon-btn" href="${esc(dlUrl)}" download title="Скачать файл" aria-label="Скачать">${ICO.download}</a>` : ''}
+                        <button type="button" class="icon-btn" data-hub="track-send-tg" data-id="${tr.id}" title="Отправить в Telegram" aria-label="В Telegram">${ICO.send}</button>
+                        <button type="button" class="icon-btn dim" data-hub="track-delete" data-id="${tr.id}" title="Удалить" aria-label="Удалить">${ICO.trash}</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<p class="empty-note">Плейлист пока пуст — найди любимый трек выше или перешли MP3 боту.</p>`}
+          </div>
+        </section>
+      `;
+    }
+
+    /* ---------------- Вкладка «Помощник» (ИИ · Французский · Геншин · Фокус) ---------------- */
+    function renderToolsTab() {
+      const sub = state.toolSub;
+      const segIdx = sub === 'ai' ? 0 : (sub === 'french' ? 1 : (sub === 'genshin' ? 2 : 3));
+      let inner = '';
+
+      if (sub === 'ai') {
+        const aiModes = [
+          ['french', 'Французский'],
+          ['genshin', 'Геншин'],
+          ['study', 'Учёба'],
+          ['chat', 'Чат'],
+        ];
+        inner = `
+          <div class="card card-paper">
+            <div class="card-head-row">
+              <span class="label accent">Личный ИИ-помощник</span>
+              ${state.aiMessages.length ? `<button type="button" class="link-btn" data-hub="ai-clear">очистить</button>` : ''}
+            </div>
+            <div class="chip-row">
+              ${aiModes.map(([k, lbl]) => `<button type="button" class="pill${state.aiMode === k ? ' on' : ''}" data-hub="ai-mode" data-mode="${k}">${lbl}</button>`).join('')}
+            </div>
+
+            ${!state.aiConfigured ? `
+              <div class="ai-notice">
+                ${state.role === 'kirill'
+                  ? 'Чтобы включить ИИ, добавь <code>AI_API_KEY</code> (OpenRouter, Groq, Gemini или OpenAI) в <code>bot/.env</code> и перезапусти бота.'
+                  : 'ИИ-ассистент скоро будет подключён — пока рядом работают переводчик французского, трекер Геншина и фокус-таймер.'}
+              </div>
+            ` : ''}
+
+            <div class="ai-chat" id="ai-chat-box">
+              ${state.aiMessages.length ? state.aiMessages.map((m) => `
+                <div class="ai-msg ${m.sender === 'user' ? 'me' : 'bot'}">
+                  <div class="am-body">${esc(m.content).replace(/\n/g, '<br>')}</div>
+                </div>
+              `).join('') : `
+                <div class="ai-empty">Спроси про французский, билды в Геншине, конспект или любую идею — отвечаю кратко и по делу.</div>
+              `}
+              ${state.aiBusy ? `<div class="ai-msg bot"><div class="am-body typing">печатает…</div></div>` : ''}
+            </div>
+            ${state.aiError ? `<div class="soft-toast">${esc(state.aiError)}</div>` : ''}
+            <div class="search-row">
+              <input type="text" class="field" data-bind="aiDraft" maxlength="800" placeholder="Напиши вопрос…" value="${esc(state.aiDraft)}">
+              <button type="button" class="btn-go" data-hub="ai-send" ${state.aiBusy ? 'disabled' : ''}>${state.aiBusy ? '…' : '→'}</button>
+            </div>
+          </div>
+        `;
+      } else if (sub === 'french') {
+        const frItem = (frCard.items || [])[state.frenchIdx] || null;
+        const isFrFav = state.frenchFavs.includes(state.frenchIdx);
+        const isRuToFr = state.trDir === 'ru-fr';
+        inner = `
+          <div class="card card-paper">
+            <div class="card-head-row">
+              <span class="label accent">Переводчик FR ↔ RU</span>
+              <button type="button" class="pill-mini" data-hub="tr-swap"><span class="btn-ico">${ICO.swap}</span>${isRuToFr ? 'RU → FR' : 'FR → RU'}</button>
+            </div>
+            <div class="stack-sm">
+              <input type="text" class="field" data-bind="trDraft" maxlength="350"
+                placeholder="${isRuToFr ? 'Введи фразу по-русски…' : 'Écris une phrase en français…'}" value="${esc(state.trDraft)}">
+              <button type="button" class="btn-accent" data-hub="tr-go" ${state.trBusy ? 'disabled' : ''}>${state.trBusy ? 'Перевожу…' : 'Перевести'}</button>
+            </div>
+            ${state.trResult ? `
+              <div class="tr-box">
+                <div class="tr-main">${esc(state.trResult.translated)}</div>
+                ${state.trResult.alternatives && state.trResult.alternatives.length ? `
+                  <div class="tr-alts">Варианты: ${state.trResult.alternatives.map((a) => esc(a)).join(' · ')}</div>
+                ` : ''}
+              </div>
+            ` : ''}
+          </div>
+
           ${frItem ? `
             <div class="card">
               <div class="card-head-row">
-                <span class="label accent">Un peu de français</span>
+                <span class="label">Un peu de français</span>
                 <span class="mono-dim">${state.frenchIdx + 1}/${frCard.items.length}</span>
               </div>
               <div class="fr-display">«${esc(frItem.fr)}»</div>
@@ -722,8 +939,70 @@
               </div>
             </div>
           ` : ''}
+        `;
+      } else if (sub === 'genshin') {
+        const resin = Tools ? Tools.calcResin(state.resinVal, state.resinAt) : null;
+        const pity = Tools ? Tools.calcPity(state.pityPrimos, state.pityFates, state.pityCur, state.pityGuar) : null;
+        const domains = Tools ? Tools.getTodayGenshinDomains() : null;
+        const gItems = gCard.items || [];
+        const gLast = state.genshinLast;
+        inner = `
+          ${resin ? `
+            <div class="card card-teyvat">
+              <div class="card-head-row">
+                <span class="label accent">Таймер смолы</span>
+                <span class="mono-dim">${resin.current} / ${resin.max}</span>
+              </div>
+              <div class="resin-bar"><i style="width:${resin.pct}%"></i></div>
+              <div class="resin-stats">
+                <div><span>До 160:</span> <b>${esc(resin.to160)}</b></div>
+                <div><span>До 200:</span> <b>${esc(resin.to200)}</b></div>
+              </div>
+              <div class="search-row">
+                <input type="number" min="0" max="200" class="field subtle" data-bind="resinInput" placeholder="Сколько смолы сейчас?" value="${esc(state.resinInput)}">
+                <button type="button" class="btn-go" data-hub="resin-save">Задать</button>
+              </div>
+              <div class="chip-row">
+                ${[0, 40, 80, 120, 160].map((v) => `<button type="button" class="pill" data-hub="resin-quick" data-val="${v}">${v}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
 
-          <!-- Геншин 5★ -->
+          ${pity ? `
+            <div class="card">
+              <div class="card-head-row">
+                <span class="label accent">Калькулятор круток</span>
+                <span class="mono-dim">${pity.totalWishes} круток</span>
+              </div>
+              <div class="pity-inputs">
+                <label class="pi-cell"><span>Примогемы</span><input type="number" min="0" class="field subtle" data-bind="pityPrimos" value="${esc(state.pityPrimos)}"></label>
+                <label class="pi-cell"><span>Судьбы</span><input type="number" min="0" class="field subtle" data-bind="pityFates" value="${esc(state.pityFates)}"></label>
+                <label class="pi-cell"><span>Открутка</span><input type="number" min="0" max="89" class="field subtle" data-bind="pityCur" value="${esc(state.pityCur)}"></label>
+              </div>
+              <button type="button" class="pill${state.pityGuar ? ' on' : ''}" data-hub="pity-guar" style="align-self:flex-start">
+                ${state.pityGuar ? '✓ 100% гарант ивентовой 5★' : 'Сейчас 50/50 (нажми, если 100% гарант)'}
+              </button>
+              <div class="pity-summary">
+                <div class="ps-verdict">${esc(pity.verdict)}</div>
+                <div class="ps-nums">до софт-пити (74): <b>${pity.toSoft}</b> · до 90: <b>${pity.toHard}</b> · до 100%: <b>${pity.toGuar}</b></div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${domains ? `
+            <div class="card">
+              <div class="card-head-row">
+                <span class="label">Таланты сегодня</span>
+                <span class="mono-dim">${esc(domains.dayName)}</span>
+              </div>
+              <div class="domain-list">
+                ${domains.items.map((it) => `
+                  <div class="dom-row"><span class="dom-reg">${esc(it.region)}</span><span class="dom-books">${esc(it.books)}</span></div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
           <div class="card card-teyvat">
             <div class="card-head-row">
               <span class="label accent">Молитва · 5★</span>
@@ -738,8 +1017,43 @@
             ` : `<p class="muted-p">Гарант 100% на 5★ — без проигрыша 50/50.</p>`}
             <button type="button" class="btn-accent" data-hub="genshin-pull">✦ Помолиться · 160</button>
           </div>
+        `;
+      } else {
+        const comfortText = (comfortCard.items || [])[state.comfortIdx] || '';
+        const fmt = Tools ? Tools.formatTimeMMSS : (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        const frac = state.pomoTotal > 0 ? Math.max(0, Math.min(1, 1 - state.pomoLeft / state.pomoTotal)) : 0;
+        const dash = (2 * Math.PI * 52).toFixed(1);
+        const offset = (2 * Math.PI * 52 * (1 - frac)).toFixed(1);
+        inner = `
+          <div class="card card-paper">
+            <div class="card-head-row">
+              <span class="label accent">Фокус-таймер</span>
+              <span class="hint-sm">${state.pomoDone ? 'готово!' : (state.pomoRunning ? 'идёт сессия' : 'учёба и дела')}</span>
+            </div>
+            <div class="pomo-box">
+              <svg class="pomo-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="pr-bg" cx="60" cy="60" r="52"/>
+                <circle class="pr-fg" cx="60" cy="60" r="52" stroke-dasharray="${dash}" stroke-dashoffset="${offset}"/>
+              </svg>
+              <div class="pomo-time" id="pomo-time-val">${fmt(state.pomoLeft)}</div>
+            </div>
+            <div class="chip-row" style="justify-content:center">
+              ${[[25, '25 мин'], [50, '50 мин'], [15, '15 мин'], [5, 'перерыв 5']].map(([m, lbl]) => `
+                <button type="button" class="pill${state.pomoTotal === m * 60 ? ' on' : ''}" data-hub="pomo-preset" data-min="${m}">${lbl}</button>
+              `).join('')}
+            </div>
+            <div class="two-btns">
+              <button type="button" class="btn-accent" data-hub="pomo-toggle">${state.pomoRunning ? 'Пауза' : 'Старт'}</button>
+              <button type="button" class="btn-outline" data-hub="pomo-reset">Сброс</button>
+            </div>
+          </div>
 
-          <!-- Наши аватарки (для загрузочного экрана и статуса) -->
+          <div class="card">
+            <span class="label rose">Если устала</span>
+            <p class="editorial-quote">${esc(comfortText)}</p>
+            <button type="button" class="btn-outline" data-hub="next-comfort">Другие слова</button>
+          </div>
+
           <div class="card">
             <span class="label">Наши аватарки</span>
             <p class="muted-p">Показываются на экране приветствия и в статусе.</p>
@@ -758,6 +1072,19 @@
               </label>
             </div>
           </div>
+        `;
+      }
+
+      return `
+        <section class="${sectionCls()}">
+          <div class="seg-tabs seg-4" style="--seg-idx:${segIdx}">
+            <div class="seg-thumb" aria-hidden="true"></div>
+            <button type="button" class="seg-tab${sub === 'ai' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="ai">ИИ</button>
+            <button type="button" class="seg-tab${sub === 'french' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="french">Франц.</button>
+            <button type="button" class="seg-tab${sub === 'genshin' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="genshin">Геншин</button>
+            <button type="button" class="seg-tab${sub === 'focus' ? ' active' : ''}" data-hub="set-tool-sub" data-sub="focus">Фокус</button>
+          </div>
+          <div class="sub-pane${state.animateSub ? ' sub-enter' : ''}">${inner}</div>
         </section>
       `;
     }
@@ -887,6 +1214,115 @@
       render();
     }
 
+    /* ---------------- Постоянный фоновый аудиоплеер ---------------- */
+    function renderMiniPlayer() {
+      if (!miniPlayerEl) return;
+      const np = state.nowPlaying;
+      if (!np) {
+        miniPlayerEl.classList.remove('show');
+        miniPlayerEl.setAttribute('aria-hidden', 'true');
+        miniPlayerEl.innerHTML = '';
+        rootEl.classList.remove('has-player');
+        return;
+      }
+      const pct = state.audioDuration > 0 ? Math.min(100, (state.audioCurrent / state.audioDuration) * 100) : 0;
+      miniPlayerEl.innerHTML = `
+        <div class="mp-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="mp-row">
+          <div class="mp-cover">${np.cover_url ? `<img src="${esc(np.cover_url)}" alt="">` : ICO.music}</div>
+          <div class="mp-info">
+            <div class="mp-title">${esc(np.title)}</div>
+            <div class="mp-sub">${esc(np.artist || 'Музыка')}</div>
+          </div>
+          <button type="button" class="mp-btn" data-mp="toggle" aria-label="Пауза">${state.isPlaying ? ICO.pause : ICO.play}</button>
+          <button type="button" class="mp-btn dim" data-mp="close" aria-label="Закрыть">✕</button>
+        </div>
+      `;
+      miniPlayerEl.classList.add('show');
+      miniPlayerEl.setAttribute('aria-hidden', 'false');
+      rootEl.classList.add('has-player');
+    }
+
+    function playAudioItem(item) {
+      if (!audioEl || !item || !item.srcUrl) return;
+      const same = state.nowPlaying && state.nowPlaying.srcUrl === item.srcUrl;
+      if (same) {
+        if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
+        else { audioEl.pause(); state.isPlaying = false; }
+        renderMiniPlayer();
+        if (state.tab === 'music') render();
+        return;
+      }
+      state.nowPlaying = item;
+      state.audioCurrent = 0;
+      state.audioDuration = 0;
+      audioEl.src = item.srcUrl;
+      audioEl.play().then(() => { state.isPlaying = true; renderMiniPlayer(); if (state.tab === 'music') render(); })
+        .catch(() => { state.isPlaying = false; renderMiniPlayer(); });
+      state.isPlaying = true;
+      renderMiniPlayer();
+      if (state.tab === 'music') render();
+    }
+
+    if (audioEl) {
+      audioEl.addEventListener('timeupdate', () => {
+        state.audioCurrent = audioEl.currentTime || 0;
+        state.audioDuration = audioEl.duration || 0;
+        const bar = miniPlayerEl && miniPlayerEl.querySelector('.mp-bar i');
+        if (bar && state.audioDuration > 0) bar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
+        const curBar = contentEl.querySelector('.track-item.active .track-prog i');
+        if (curBar && state.audioDuration > 0) curBar.style.width = `${Math.min(100, (state.audioCurrent / state.audioDuration) * 100).toFixed(1)}%`;
+      });
+      audioEl.addEventListener('ended', () => {
+        state.isPlaying = false;
+        renderMiniPlayer();
+        if (state.tab === 'music') render();
+      });
+    }
+
+    if (miniPlayerEl) {
+      miniPlayerEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mp]');
+        if (!b || !audioEl) return;
+        if (b.dataset.mp === 'toggle') {
+          if (audioEl.paused) { audioEl.play().catch(() => {}); state.isPlaying = true; }
+          else { audioEl.pause(); state.isPlaying = false; }
+          renderMiniPlayer();
+          if (state.tab === 'music') render();
+        } else if (b.dataset.mp === 'close') {
+          audioEl.pause();
+          audioEl.removeAttribute('src');
+          state.nowPlaying = null;
+          state.isPlaying = false;
+          renderMiniPlayer();
+          if (state.tab === 'music') render();
+        }
+      });
+    }
+
+    // Таймер Помодоро тикает в фоне, даже когда открыта «Музыка» или «Сегодня»
+    setInterval(() => {
+      if (!state.pomoRunning) return;
+      state.pomoLeft = Math.max(0, state.pomoLeft - 1);
+      if (state.pomoLeft === 0) {
+        state.pomoRunning = false;
+        state.pomoDone = true;
+        haptic('success');
+        if (Scene && Scene.burstHeart) Scene.burstHeart(window.innerWidth / 2, window.innerHeight * 0.4);
+        if (state.tab === 'tools' && state.toolSub === 'focus') render();
+        return;
+      }
+      if (state.tab === 'tools' && state.toolSub === 'focus') {
+        const el = document.getElementById('pomo-time-val');
+        if (el && Tools) el.textContent = Tools.formatTimeMMSS(state.pomoLeft);
+        const fg = contentEl.querySelector('.pr-fg');
+        if (fg && state.pomoTotal > 0) {
+          const frac = 1 - state.pomoLeft / state.pomoTotal;
+          fg.setAttribute('stroke-dashoffset', (2 * Math.PI * 52 * (1 - frac)).toFixed(1));
+        }
+      }
+    }, 1000);
+
     function render() {
       const idx = Math.max(0, TABS.indexOf(state.tab));
       navEl.style.setProperty('--tab-idx', String(idx));
@@ -894,9 +1330,11 @@
         b.classList.toggle('active', b.dataset.tab === state.tab);
       });
       if (state.tab === 'home') { contentEl.innerHTML = renderHome(); mountHoldWarmth(); }
+      else if (state.tab === 'music') contentEl.innerHTML = renderMusicTab();
+      else if (state.tab === 'tools') contentEl.innerHTML = renderToolsTab();
       else if (state.tab === 'plans') contentEl.innerHTML = renderPlansTab();
-      else if (state.tab === 'together') { contentEl.innerHTML = renderTogetherTab(); mountSketchpad(); }
-      else contentEl.innerHTML = renderCozyTab();
+      else { contentEl.innerHTML = renderTogetherTab(); mountSketchpad(); }
+      renderMiniPlayer();
       state.genshinFlash = false;
       state.animateEntry = false;
       state.animateSub = false;
@@ -904,7 +1342,7 @@
     }
 
     /* ---------------- Иконки в нижней навигации ---------------- */
-    const navMap = { home: ICO.home, plans: ICO.plans, together: ICO.together, cozy: ICO.cozy };
+    const navMap = { home: ICO.home, music: ICO.music, tools: ICO.tools, plans: ICO.plans, together: ICO.together };
     Array.from(navEl.querySelectorAll('[data-tab]')).forEach((b) => {
       const ico = b.querySelector('.nt-ico');
       if (ico && navMap[b.dataset.tab]) ico.innerHTML = navMap[b.dataset.tab];
@@ -959,7 +1397,19 @@
 
     contentEl.addEventListener('input', (e) => {
       const key = e.target.dataset && e.target.dataset.bind;
-      if (key && key in state) state[key] = e.target.value;
+      if (key && key in state) {
+        state[key] = e.target.value;
+        if (key === 'pityPrimos' || key === 'pityFates' || key === 'pityCur') {
+          writeStore(ST_PITY, { primos: state.pityPrimos, fates: state.pityFates, pity: state.pityCur, guaranteed: state.pityGuar });
+          if (Tools) {
+            const p = Tools.calcPity(state.pityPrimos, state.pityFates, state.pityCur, state.pityGuar);
+            const vEl = contentEl.querySelector('.ps-verdict');
+            const nEl = contentEl.querySelector('.ps-nums');
+            if (vEl) vEl.textContent = p.verdict;
+            if (nEl) nEl.innerHTML = `до софт-пити (74): <b>${p.toSoft}</b> · до 90: <b>${p.toHard}</b> · до 100%: <b>${p.toGuar}</b>`;
+          }
+        }
+      }
     });
 
     // Загрузка аватарок из галереи телефона прямо внутри мини-аппа
@@ -979,6 +1429,9 @@
       const b = e.target.dataset && e.target.dataset.bind;
       if (b === 'wishDraft') { const btn = contentEl.querySelector('[data-hub="send-wish"]'); if (btn) btn.click(); }
       if (b === 'dailyDraft') { const btn = contentEl.querySelector('[data-hub="send-daily"]'); if (btn) btn.click(); }
+      if (b === 'musicQuery') { const btn = contentEl.querySelector('[data-hub="music-search"]'); if (btn) btn.click(); }
+      if (b === 'trDraft') { const btn = contentEl.querySelector('[data-hub="tr-go"]'); if (btn) btn.click(); }
+      if (b === 'aiDraft') { const btn = contentEl.querySelector('[data-hub="ai-send"]'); if (btn) btn.click(); }
     });
 
     contentEl.addEventListener('click', (e) => {
@@ -1278,6 +1731,168 @@
         haptic('success');
         render();
         sendEvent('genshin_pull', { id: pick.id, name: pick.name });
+      } else if (act === 'music-src') {
+        state.musicSrc = btn.dataset.src || 'all';
+        haptic('light');
+        render();
+      } else if (act === 'toggle-url-form') {
+        state.musicUrlFormOpen = !state.musicUrlFormOpen;
+        render();
+      } else if (act === 'music-search') {
+        const q = (state.musicQuery || '').trim();
+        if (!q || !Api || !Api.searchMusic) return;
+        state.musicSearching = true;
+        state.musicToast = '';
+        render();
+        Api.searchMusic(q, state.musicSrc).then((res) => {
+          state.musicSearching = false;
+          state.musicResults = (res && res.ok && Array.isArray(res.items)) ? res.items : [];
+          if (!state.musicResults.length) state.musicToast = 'Ничего не нашлось — попробуй другой запрос';
+          if (state.tab === 'music') render();
+        });
+      } else if (act === 'music-preview') {
+        const item = state.musicResults[Number(btn.dataset.idx)];
+        if (!item) return;
+        playAudioItem({ title: item.title, artist: item.artist, cover_url: item.cover_url, srcUrl: item.audio_url });
+      } else if (act === 'music-add-res') {
+        const item = state.musicResults[Number(btn.dataset.idx)];
+        if (!item) return;
+        spark(e, 'gold', 1.0);
+        haptic('success');
+        state.musicToast = `Добавлено: ${item.title}`;
+        render();
+        sendEvent('track_add', item).then(() => {
+          setTimeout(() => { state.musicToast = ''; if (state.tab === 'music') render(); }, 2200);
+        });
+      } else if (act === 'music-add-url') {
+        const url = (state.musicUrlDraft || '').trim();
+        if (!url.startsWith('http')) return;
+        const payload = {
+          audio_url: url,
+          title: (state.musicTitleDraft || '').trim(),
+          artist: (state.musicArtistDraft || '').trim(),
+          source: 'url',
+          is_full: true,
+        };
+        state.musicUrlDraft = ''; state.musicTitleDraft = ''; state.musicArtistDraft = '';
+        state.musicUrlFormOpen = false;
+        haptic('success');
+        render();
+        sendEvent('track_add', payload);
+      } else if (act === 'track-play') {
+        const tid = Number(btn.dataset.id);
+        const tr = state.tracks.find((x) => x.id === tid);
+        if (!tr) return;
+        const srcUrl = Api && Api.trackStreamUrl ? Api.trackStreamUrl(tr.id) : tr.audio_url;
+        playAudioItem({ id: tr.id, title: tr.title, artist: tr.artist, cover_url: tr.cover_url, srcUrl });
+      } else if (act === 'track-send-tg') {
+        const tid = Number(btn.dataset.id);
+        state.musicToast = 'Отправляю трек в Telegram…';
+        haptic('light');
+        render();
+        sendEvent('track_send_tg', { id: tid }).then((res) => {
+          state.musicToast = res && res.ok ? 'Трек отправлен в чат с ботом ✓' : 'Не удалось отправить трек';
+          if (state.tab === 'music') render();
+          setTimeout(() => { state.musicToast = ''; if (state.tab === 'music') render(); }, 2500);
+        });
+      } else if (act === 'track-delete') {
+        const tid = Number(btn.dataset.id);
+        state.tracks = state.tracks.filter((x) => x.id !== tid);
+        haptic('light');
+        render();
+        sendEvent('track_delete', { id: tid });
+      } else if (act === 'set-tool-sub') {
+        if (state.toolSub === btn.dataset.sub) return;
+        state.toolSub = btn.dataset.sub;
+        state.animateSub = true;
+        haptic('light');
+        render();
+      } else if (act === 'tr-swap') {
+        state.trDir = state.trDir === 'ru-fr' ? 'fr-ru' : 'ru-fr';
+        state.trResult = null;
+        haptic('light');
+        render();
+      } else if (act === 'tr-go') {
+        const txt = (state.trDraft || '').trim();
+        if (!txt || !Api || !Api.translate) return;
+        state.trBusy = true;
+        render();
+        Api.translate(txt, state.trDir).then((res) => {
+          state.trBusy = false;
+          state.trResult = res && res.ok ? res : { translated: 'Нет связи с переводчиком', alternatives: [] };
+          haptic('soft');
+          if (state.tab === 'tools') render();
+        });
+      } else if (act === 'ai-mode') {
+        state.aiMode = btn.dataset.mode || 'chat';
+        haptic('light');
+        render();
+      } else if (act === 'ai-clear') {
+        state.aiMessages = [];
+        haptic('light');
+        render();
+        sendEvent('ai_clear', {});
+      } else if (act === 'ai-send') {
+        const prompt = (state.aiDraft || '').trim();
+        if (!prompt || !Api || !Api.askAi || state.aiBusy) return;
+        state.aiDraft = '';
+        state.aiError = '';
+        state.aiBusy = true;
+        state.aiMessages = state.aiMessages.concat({ sender: 'user', content: prompt });
+        render();
+        Api.askAi(prompt, state.aiMode).then((res) => {
+          state.aiBusy = false;
+          if (res && res.ok && Array.isArray(res.messages)) {
+            state.aiMessages = res.messages;
+            haptic('soft');
+          } else if (res && res.error === 'ai_not_configured') {
+            state.aiError = 'ИИ-ключ пока не подключён.';
+          } else {
+            state.aiError = 'Не удалось получить ответ — попробуй ещё раз.';
+          }
+          if (state.tab === 'tools') render();
+        });
+      } else if (act === 'resin-save') {
+        const v = Math.max(0, Math.min(200, Math.floor(Number(state.resinInput) || 0)));
+        state.resinVal = v;
+        state.resinAt = Date.now();
+        state.resinInput = String(v);
+        writeStore(ST_RESIN, { val: v, at: state.resinAt });
+        haptic('soft');
+        render();
+      } else if (act === 'resin-quick') {
+        const v = Number(btn.dataset.val) || 0;
+        state.resinVal = v;
+        state.resinAt = Date.now();
+        state.resinInput = String(v);
+        writeStore(ST_RESIN, { val: v, at: state.resinAt });
+        haptic('light');
+        render();
+      } else if (act === 'pity-guar') {
+        state.pityGuar = !state.pityGuar;
+        writeStore(ST_PITY, { primos: state.pityPrimos, fates: state.pityFates, pity: state.pityCur, guaranteed: state.pityGuar });
+        haptic('light');
+        render();
+      } else if (act === 'pomo-preset') {
+        const mins = Number(btn.dataset.min) || 25;
+        state.pomoRunning = false;
+        state.pomoDone = false;
+        state.pomoTotal = mins * 60;
+        state.pomoLeft = mins * 60;
+        haptic('light');
+        render();
+      } else if (act === 'pomo-toggle') {
+        state.pomoDone = false;
+        if (state.pomoLeft <= 0) state.pomoLeft = state.pomoTotal;
+        state.pomoRunning = !state.pomoRunning;
+        haptic('medium');
+        render();
+      } else if (act === 'pomo-reset') {
+        state.pomoRunning = false;
+        state.pomoDone = false;
+        state.pomoLeft = state.pomoTotal;
+        haptic('light');
+        render();
       }
     });
 

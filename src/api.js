@@ -44,12 +44,68 @@
     return h;
   }
 
+  function authQuery(extra) {
+    const q = new URLSearchParams(extra || {});
+    if (apiKey) q.set('k', apiKey);
+    const { initData } = getTgContext();
+    if (!apiKey && initData) q.set('init_data', initData);
+    if (roleOverride) q.set('as', roleOverride);
+    return q.toString();
+  }
+
   function avatarUrl(role, ver) {
     if (!apiBase || !ver) return '';
-    const q = new URLSearchParams();
-    if (apiKey) q.set('k', apiKey);
-    q.set('v', String(ver));
-    return `${apiBase}/api/avatar/${role}?${q.toString()}`;
+    return `${apiBase}/api/avatar/${role}?${authQuery({ v: String(ver) })}`;
+  }
+
+  function trackStreamUrl(id) {
+    if (!apiBase || !id) return '';
+    return `${apiBase}/api/music/stream/${id}?${authQuery()}`;
+  }
+
+  function trackDownloadUrl(id) {
+    if (!apiBase || !id) return '';
+    return `${apiBase}/api/music/download/${id}?${authQuery()}`;
+  }
+
+  async function searchMusic(q, src) {
+    if (!apiBase || !q) return { ok: false, items: [] };
+    try {
+      const resp = await fetch(`${apiBase}/api/music/search?${authQuery({ q, src: src || 'all' })}`, { headers: buildHeaders() });
+      return await resp.json();
+    } catch (e) {
+      return { ok: false, items: [] };
+    }
+  }
+
+  async function translate(text, direction) {
+    if (!apiBase || !text) return { ok: false, error: 'offline' };
+    const ctx = getTgContext();
+    try {
+      const resp = await fetch(`${apiBase}/api/translate`, {
+        method: 'POST',
+        headers: buildHeaders(),
+        body: JSON.stringify({ text, direction: direction || 'ru-fr', key: apiKey, init_data: ctx.initData, role: roleOverride || undefined }),
+      });
+      return await resp.json();
+    } catch (e) {
+      return { ok: false, error: 'offline' };
+    }
+  }
+
+  async function askAi(prompt, mode) {
+    if (!apiBase || !prompt) return { ok: false, error: 'offline' };
+    const ctx = getTgContext();
+    try {
+      const resp = await fetch(`${apiBase}/api/ai/chat`, {
+        method: 'POST',
+        headers: buildHeaders(),
+        body: JSON.stringify({ prompt, mode: mode || 'chat', key: apiKey, init_data: ctx.initData, role: roleOverride || undefined }),
+      });
+      return await resp.json();
+    } catch (e) {
+      return { ok: false, error: 'offline' };
+    }
   }
 
   function readQueue() {
@@ -138,6 +194,11 @@
     isConfigured: () => Boolean(apiBase),
     hasKey: () => Boolean(apiKey),
     avatarUrl,
+    trackStreamUrl,
+    trackDownloadUrl,
+    searchMusic,
+    translate,
+    askAi,
     fetchState,
     sendEvent,
     flushQueue,

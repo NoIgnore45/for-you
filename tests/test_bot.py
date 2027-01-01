@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
 import bot  # noqa: E402
 import db as db_mod  # noqa: E402
+import music_api  # noqa: E402
 import server  # noqa: E402
 
 
@@ -73,11 +74,49 @@ class DatabaseAndApiTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = db_mod.LoveDB(Path(self.tmp.name) / "test.db")
         self._orig_avatars = server.AVATARS_DIR
+        self._orig_music = server.MUSIC_DIR
         server.AVATARS_DIR = Path(self.tmp.name) / "avatars"
+        server.MUSIC_DIR = Path(self.tmp.name) / "music"
 
     def tearDown(self):
         server.AVATARS_DIR = self._orig_avatars
+        server.MUSIC_DIR = self._orig_music
         self.tmp.cleanup()
+
+    def test_tracks_and_ai_messages_db_and_download(self):
+        tr = self.db.add_track("Papaoutai", "Stromae", "", "telegram", "", "", 232, True, "Кирилл")
+        self.assertEqual(tr["title"], "Papaoutai")
+        self.assertEqual(len(self.db.list_tracks()), 1)
+        server.MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+        fake_mp3 = b"ID3" + b"\x00" * 4096
+        (server.MUSIC_DIR / f"track_{tr['id']}.mp3").write_bytes(fake_mp3)
+        self.db.set_track_local_file(tr["id"], f"track_{tr['id']}.mp3")
+
+        self.db.add_ai_message("liza", "french", "user", "Привет")
+        self.db.add_ai_message("liza", "french", "assistant", "Bonjour!")
+        self.assertEqual(len(self.db.list_ai_messages("liza")), 2)
+        self.assertEqual(len(self.db.list_ai_messages("kirill")), 0)
+        self.assertEqual(music_api.safe_filename("Stromae", "Papaoutai?", ".mp3"), "Stromae - Papaoutai.mp3")
+
+        srv = server.start_api_server(0, self.db, "secret_k", "1:tok", 5216996562, lambda *a: None)
+        port = srv.server_address[1]
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/music/download/{tr['id']}?k=secret_k", timeout=5) as r:
+                self.assertEqual(r.read(), fake_mp3)
+                self.assertIn("attachment", r.headers.get("Content-Disposition", ""))
+
+            # Без AI_API_KEY -> 503 ai_not_configured
+            req_ai = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ai/chat",
+                data=json.dumps({"prompt": "Привет", "mode": "chat", "key": "secret_k"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_ai, timeout=5)
+            self.assertEqual(ctx.exception.code, 503)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
     def test_default_start_date_and_empty_upgrade(self):
         self.assertEqual(self.db.get_kv("start_date"), "2026-09-11")

@@ -2,5 +2,6 @@
 __pycache__/
 bot/love.db*
 bot/avatars/
+bot/music/
 
 

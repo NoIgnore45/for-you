@@ -2,6 +2,7 @@
 const assert = require('assert');
 const H = require('../src/hub.js');
 const G = require('../src/splash.js');
+const T = require('../src/tools.js');
 
 // Приветствие по времени суток
 assert.strictEqual(H.getGreeting(8, 'Лиза'), 'Bonjour, Лиза');
@@ -71,4 +72,25 @@ const frList = [{ fr: 'A' }, { fr: 'B' }, { fr: 'C' }];
 assert.strictEqual(H.getDailyFrench(frList, new Date(2027, 0, 1)).fr, H.getDailyFrench(frList, new Date(2027, 0, 1)).fr);
 assert.notStrictEqual(H.getDailyFrench(frList, new Date(2027, 0, 1)).fr, H.getDailyFrench(frList, new Date(2027, 0, 2)).fr);
 
-console.log('✓ все тесты хаба, таймера и доступа пройдены');
+// Инструменты Лизы: таймер смолы, калькулятор круток, таланты Геншина, Помодоро
+const baseMs = Date.UTC(2027, 0, 1, 10, 0, 0);
+const resin = T.calcResin(80, baseMs, baseMs + 16 * 60 * 1000); // +2 смолы за 16 минут
+assert.strictEqual(resin.current, 82);
+assert.strictEqual(resin.max, 200);
+assert.strictEqual(resin.isFull, false);
+
+const pity = T.calcPity(16000, 10, 40, false); // 100 + 10 = 110 круток, открутка 40
+assert.strictEqual(pity.totalWishes, 110);
+assert.strictEqual(pity.toSoft, 34);
+assert.strictEqual(pity.toHard, 50);
+assert.strictEqual(pity.toGuar, 140);
+
+const sun = T.getTodayGenshinDomains(new Date(2027, 0, 3)); // Воскресенье
+assert.strictEqual(sun.isSunday, true);
+const fri = T.getTodayGenshinDomains(new Date(2027, 0, 1)); // Пятница (2027-01-01)
+assert.strictEqual(fri.isSunday, false);
+assert.strictEqual(fri.items.length, 6);
+
+assert.strictEqual(T.formatTimeMMSS(1505), '25:05');
+
+console.log('✓ все тесты хаба, таймера, доступа и инструментов пройдены');

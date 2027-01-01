@@ -161,6 +161,29 @@ class LoveDB:
                     k TEXT PRIMARY KEY,
                     v TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS tracks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    artist TEXT NOT NULL DEFAULT '',
+                    cover_url TEXT DEFAULT '',
+                    source TEXT NOT NULL DEFAULT 'deezer',
+                    audio_url TEXT DEFAULT '',
+                    local_file TEXT DEFAULT '',
+                    duration INTEGER NOT NULL DEFAULT 0,
+                    is_full INTEGER NOT NULL DEFAULT 0,
+                    added_by TEXT DEFAULT 'Кирилл'
+                );
+
+                CREATE TABLE IF NOT EXISTS ai_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    mode TEXT NOT NULL DEFAULT 'chat',
+                    sender TEXT NOT NULL,
+                    content TEXT NOT NULL
+                );
             """)
             # Безопасная миграция старой таблицы dates (добавляем category если нет)
             cols = {r["name"] for r in con.execute("PRAGMA table_info(dates)").fetchall()}
@@ -481,6 +504,81 @@ class LoveDB:
         with self._lock, self._conn() as con:
             con.execute("DELETE FROM memories WHERE id = ?", (mem_id,))
 
+    # ---------------- Общий плейлист (музыка) ----------------
+
+    def add_track(self, title: str, artist: str = "", cover_url: str = "", source: str = "deezer",
+                  audio_url: str = "", local_file: str = "", duration: int = 0,
+                  is_full: bool = False, added_by: str = "Кирилл") -> dict:
+        clean_title = (title or "").strip()[:140]
+        if not clean_title:
+            raise ValueError("Пустое название трека")
+        now = _now()
+        with self._lock, self._conn() as con:
+            cur = con.execute(
+                "INSERT INTO tracks (created_at, title, artist, cover_url, source, audio_url, local_file, duration, is_full, added_by) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    now, clean_title, (artist or "").strip()[:120], (cover_url or "").strip()[:500],
+                    (source or "deezer")[:24], (audio_url or "").strip()[:800],
+                    (local_file or "").strip()[:260], max(0, int(duration or 0)),
+                    1 if is_full else 0, (added_by or "Кирилл")[:40],
+                ),
+            )
+            tid = cur.lastrowid
+        self.log_event("track_add", {"id": tid, "title": clean_title, "artist": artist}, user_name=added_by)
+        return self.get_track(tid)
+
+    def get_track(self, track_id: int) -> dict | None:
+        with self._lock, self._conn() as con:
+            r = con.execute("SELECT * FROM tracks WHERE id = ?", (track_id,)).fetchone()
+            return dict(r) if r else None
+
+    def list_tracks(self, limit: int = 40) -> list[dict]:
+        with self._lock, self._conn() as con:
+            rows = con.execute("SELECT * FROM tracks ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def set_track_local_file(self, track_id: int, local_file: str) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("UPDATE tracks SET local_file = ? WHERE id = ?", (local_file, track_id))
+
+    def delete_track(self, track_id: int) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
+
+    # ---------------- История ИИ-помощника ----------------
+
+    def add_ai_message(self, role: str, mode: str, sender: str, content: str) -> dict:
+        clean = (content or "").strip()[:3000]
+        if not clean:
+            raise ValueError("Пустое сообщение")
+        now = _now()
+        with self._lock, self._conn() as con:
+            cur = con.execute(
+                "INSERT INTO ai_messages (created_at, role, mode, sender, content) VALUES (?, ?, ?, ?, ?)",
+                (now, role[:16], (mode or "chat")[:24], sender[:16], clean),
+            )
+            mid = cur.lastrowid
+            # Храним последние 40 сообщений на пользователя
+            con.execute(
+                "DELETE FROM ai_messages WHERE role = ? AND id NOT IN "
+                "(SELECT id FROM ai_messages WHERE role = ? ORDER BY id DESC LIMIT 40)",
+                (role, role),
+            )
+        return {"id": mid, "created_at": now, "role": role, "mode": mode, "sender": sender, "content": clean}
+
+    def list_ai_messages(self, role: str, limit: int = 24) -> list[dict]:
+        with self._lock, self._conn() as con:
+            rows = con.execute(
+                "SELECT * FROM (SELECT * FROM ai_messages WHERE role = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC",
+                (role, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def clear_ai_messages(self, role: str) -> None:
+        with self._lock, self._conn() as con:
+            con.execute("DELETE FROM ai_messages WHERE role = ?", (role,))
+
     # ---------------- События и состояние ----------------
 
     def log_event(self, event_type: str, payload: dict | None = None,
@@ -553,6 +651,8 @@ class LoveDB:
             "last_mood": self.last_mood(),
             "daily": self.get_daily_answers(day_key or _today(), viewer_role=viewer_role),
             "doodles": self.list_doodles(limit=6),
+            "tracks": self.list_tracks(limit=40),
+            "ai_messages": self.list_ai_messages(viewer_role, limit=24),
             "coupons": self.list_coupons(),
             "dates": self.list_dates(),
             "memories": self.list_memories(limit=30),

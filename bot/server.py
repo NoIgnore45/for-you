@@ -21,9 +21,11 @@ from pathlib import Path
 from typing import Callable
 
 from db import LoveDB
+import music_api
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 AVATARS_DIR = Path(__file__).resolve().parent / "avatars"
+MUSIC_DIR = Path(__file__).resolve().parent / "music"
 
 
 def verify_telegram_init_data(init_data: str, bot_token: str) -> dict | None:
@@ -90,12 +92,32 @@ def save_avatar_bytes(role: str, raw: bytes, db: LoveDB) -> str:
 def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                  on_notify: Callable[[str, dict | None, int | None], None],
                  allowed_ids: set[int] | None = None,
-                 allowed_usernames: set[str] | None = None):
+                 allowed_usernames: set[str] | None = None,
+                 ai_cfg: dict | None = None,
+                 on_send_audio: Callable | None = None):
     """Фабрика HTTP-обработчика с проверкой доступа только для двоих."""
     allow_ids = allowed_ids or ({admin_id} if admin_id else set())
     allow_names = {u.lstrip("@").lower() for u in (allowed_usernames or {"noignore1", "cherby0"}) if u}
+    ai_settings = ai_cfg or {}
     last_hug_notify = {"ts": 0.0}
     last_visit_notify = {"ts": 0.0}
+
+    def ensure_track_file(track: dict) -> Path:
+        if track.get("local_file"):
+            p = MUSIC_DIR / track["local_file"]
+            if p.is_file() and p.stat().st_size > 2048:
+                return p
+        url = track.get("audio_url") or ""
+        ext = ".m4a" if ".m4a" in url.lower() else ".mp3"
+        fname = f"track_{track['id']}{ext}"
+        dest = MUSIC_DIR / fname
+        music_api.download_audio_to_file(url, dest)
+        db.set_track_local_file(track["id"], fname)
+        return dest
+
+    def decorate_state(st: dict) -> dict:
+        st["ai_configured"] = bool(ai_settings.get("api_key"))
+        return st
 
     def notify(html_text: str, kb: dict | None = None, target_chat: int | None = None):
         # Поддерживаем старую 2-аргументную сигнатуру из unit-тестов и новую 3-аргументную
@@ -328,6 +350,56 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                 notify(f"🤍 <b>{uname}</b> передаёт тебе тепло ({total})", None, other_chat)
             return {"ok": True, "hugs": total}
 
+        if ev == "track_add":
+            title = str(payload.get("title") or "").strip()
+            artist = str(payload.get("artist") or "").strip()
+            audio_url = str(payload.get("audio_url") or "").strip()
+            if not title and audio_url:
+                title = urllib.parse.unquote(audio_url.split("?")[0].rsplit("/", 1)[-1]).rsplit(".", 1)[0] or "Трек"
+            if not title or not audio_url.startswith(("http://", "https://")):
+                return {"ok": False, "error": "bad_track"}
+            tr = db.add_track(
+                title=title,
+                artist=artist,
+                cover_url=str(payload.get("cover_url") or ""),
+                source=str(payload.get("source") or "url"),
+                audio_url=audio_url,
+                duration=int(payload.get("duration") or 0),
+                is_full=bool(payload.get("is_full", False)),
+                added_by=uname,
+            )
+            # Фоново кэшируем файл, чтобы скачивание и воспроизведение работали мгновенно
+            threading.Thread(target=lambda: _safe_cache(ensure_track_file, tr), daemon=True).start()
+            if other_chat:
+                who_lbl = f"{artist} — {title}" if artist else title
+                notify(f"🎵 <b>{uname}</b> добавил(а) трек в плейлист: <b>{_esc(who_lbl)}</b>", None, other_chat)
+            return {"ok": True, "track": tr, "state": decorate_state(db.get_public_state(role))}
+
+        if ev == "track_delete":
+            tid = int(payload.get("id") or 0)
+            tr = db.get_track(tid) if tid else None
+            if tr:
+                if tr.get("local_file"):
+                    (MUSIC_DIR / tr["local_file"]).unlink(missing_ok=True)
+                db.delete_track(tid)
+            return {"ok": True, "state": decorate_state(db.get_public_state(role))}
+
+        if ev == "track_send_tg":
+            tid = int(payload.get("id") or 0)
+            tr = db.get_track(tid) if tid else None
+            if not tr:
+                return {"ok": False, "error": "unknown_track"}
+            target_chat = uid or (admin_id if role == "kirill" else (int(db.get_kv("liza_id", "0")) if db.get_kv("liza_id", "").isdigit() else None))
+            if not target_chat or not on_send_audio:
+                return {"ok": False, "error": "no_chat"}
+            fpath = ensure_track_file(tr)
+            on_send_audio(int(target_chat), fpath, tr["title"], tr["artist"])
+            return {"ok": True}
+
+        if ev == "ai_clear":
+            db.clear_ai_messages(role)
+            return {"ok": True, "state": decorate_state(db.get_public_state(role))}
+
         return {"ok": False, "error": "unknown_event"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -358,7 +430,7 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
             parsed = urllib.parse.urlsplit(self.path)
             qs = urllib.parse.parse_qs(parsed.query)
             req_key = self.headers.get("X-Api-Key") or (qs.get("k", [""])[0])
-            init_data = self.headers.get("X-Telegram-Init-Data") or ""
+            init_data = self.headers.get("X-Telegram-Init-Data") or (qs.get("init_data", [""])[0])
             role_hint = (qs.get("as", [""])[0])
 
             if parsed.path == "/api/health":
@@ -391,7 +463,52 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                     self._send_json({"ok": False, "error": "access_denied"}, 403)
                     return
                 day_key = (qs.get("day", [""])[0]) or None
-                self._send_json({"ok": True, "role": role, "state": db.get_public_state(role, day_key)})
+                self._send_json({"ok": True, "role": role, "state": decorate_state(db.get_public_state(role, day_key))})
+                return
+
+            if parsed.path == "/api/music/search":
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                q = (qs.get("q", [""])[0]).strip()
+                src = (qs.get("src", ["all"])[0]).strip() or "all"
+                try:
+                    items = music_api.search_music(q, src=src)
+                    self._send_json({"ok": True, "items": items})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if parsed.path.startswith(("/api/music/stream/", "/api/music/download/")):
+                ok, _, _ = check_auth(req_key, init_data, role_hint)
+                if not ok:
+                    self._send_json({"ok": False, "error": "access_denied"}, 403)
+                    return
+                is_dl = parsed.path.startswith("/api/music/download/")
+                tid_str = parsed.path.rsplit("/", 1)[-1]
+                tr = db.get_track(int(tid_str)) if tid_str.isdigit() else None
+                if not tr:
+                    self._send_json({"ok": False, "error": "unknown_track"}, 404)
+                    return
+                try:
+                    fpath = ensure_track_file(tr)
+                    data = fpath.read_bytes()
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 502)
+                    return
+                mime = "audio/mp4" if fpath.suffix.lower() == ".m4a" else "audio/mpeg"
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", mime)
+                self.send_header("Accept-Ranges", "bytes")
+                if is_dl:
+                    fname = music_api.safe_filename(tr["artist"], tr["title"], fpath.suffix.lower() or ".mp3")
+                    utf8_name = urllib.parse.quote(fname)
+                    self.send_header("Content-Disposition", f"attachment; filename=\"track{fpath.suffix or '.mp3'}\"; filename*=UTF-8''{utf8_name}")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return
 
             # Локальная отдача статики
@@ -414,7 +531,7 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
 
         def do_POST(self):
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path != "/api/event":
+            if parsed.path not in ("/api/event", "/api/translate", "/api/ai/chat"):
                 self._send_json({"ok": False, "error": "not_found"}, 404)
                 return
             try:
@@ -434,6 +551,33 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                 self._send_json({"ok": False, "error": "access_denied"}, 403)
                 return
 
+            if parsed.path == "/api/translate":
+                try:
+                    res = music_api.translate_text(str(body.get("text") or ""), str(body.get("direction") or "ru-fr"))
+                    self._send_json({"ok": True, **res})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 400)
+                return
+
+            if parsed.path == "/api/ai/chat":
+                prompt = str(body.get("prompt") or "").strip()
+                mode = str(body.get("mode") or "chat").strip()
+                if not prompt:
+                    self._send_json({"ok": False, "error": "empty_prompt"}, 400)
+                    return
+                if not ai_settings.get("api_key"):
+                    self._send_json({"ok": False, "error": "ai_not_configured"}, 503)
+                    return
+                try:
+                    hist = db.list_ai_messages(role, limit=12)
+                    reply = music_api.ask_ai(ai_settings, mode, hist, prompt, user_role=role)
+                    db.add_ai_message(role, mode, "user", prompt)
+                    db.add_ai_message(role, mode, "assistant", reply)
+                    self._send_json({"ok": True, "reply": reply, "messages": db.list_ai_messages(role, limit=24)})
+                except Exception as e:
+                    self._send_json({"ok": False, "error": str(e)}, 502)
+                return
+
             try:
                 res = process_event(body, tg_user, role)
                 self._send_json(res, 200 if res.get("ok") else 400)
@@ -443,14 +587,26 @@ def make_handler(db: LoveDB, api_key: str, bot_token: str, admin_id: int,
     return Handler
 
 
+def _safe_cache(fn, tr):
+    try:
+        fn(tr)
+    except Exception:
+        pass
+
+
 def _esc(s: str) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def start_api_server(port: int, db: LoveDB, api_key: str, bot_token: str, admin_id: int,
                      on_notify: Callable, allowed_ids: set[int] | None = None,
-                     allowed_usernames: set[str] | None = None) -> ThreadingHTTPServer:
-    handler = make_handler(db, api_key, bot_token, admin_id, on_notify, allowed_ids, allowed_usernames)
+                     allowed_usernames: set[str] | None = None,
+                     ai_cfg: dict | None = None,
+                     on_send_audio: Callable | None = None) -> ThreadingHTTPServer:
+    handler = make_handler(
+        db, api_key, bot_token, admin_id, on_notify,
+        allowed_ids, allowed_usernames, ai_cfg=ai_cfg, on_send_audio=on_send_audio,
+    )
     srv = ThreadingHTTPServer(("127.0.0.1", port), handler)
     t = threading.Thread(target=srv.serve_forever, daemon=True, name="love-api")
     t.start()

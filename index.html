@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/style.css?v=9">
-  <link rel="stylesheet" href="src/cards.css?v=9">
-  <link rel="stylesheet" href="src/hub.css?v=9">
+  <link rel="stylesheet" href="src/style.css?v=10">
+  <link rel="stylesheet" href="src/cards.css?v=10">
+  <link rel="stylesheet" href="src/hub.css?v=10">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>
 <body class="mode-hub">
@@ -75,12 +75,16 @@
 
     <main id="hub-content" class="hub-content"></main>
 
+    <div id="mini-player" class="mini-player" aria-hidden="true"></div>
+    <audio id="global-audio" preload="none"></audio>
+
     <nav id="hub-nav" class="hub-nav" aria-label="Разделы" style="--tab-idx:0">
       <div class="nav-indicator" aria-hidden="true"></div>
       <button type="button" class="nav-tab active" data-tab="home"><span class="nt-ico"></span><span class="nt-lbl">Сегодня</span></button>
+      <button type="button" class="nav-tab" data-tab="music"><span class="nt-ico"></span><span class="nt-lbl">Музыка</span></button>
+      <button type="button" class="nav-tab" data-tab="tools"><span class="nt-ico"></span><span class="nt-lbl">Помощник</span></button>
       <button type="button" class="nav-tab" data-tab="plans"><span class="nt-ico"></span><span class="nt-lbl">Планы</span></button>
       <button type="button" class="nav-tab" data-tab="together"><span class="nt-ico"></span><span class="nt-lbl">Вместе</span></button>
-      <button type="button" class="nav-tab" data-tab="cozy"><span class="nt-ico"></span><span class="nt-lbl">Уют</span></button>
     </nav>
   </div>
 
@@ -117,13 +121,14 @@
     </div>
   </div>
 
-  <script src="src/config.js?v=9" defer></script>
-  <script src="src/shapes.js?v=9" defer></script>
-  <script src="src/code-panel.js?v=9" defer></script>
-  <script src="src/api.js?v=9" defer></script>
-  <script src="src/splash.js?v=9" defer></script>
-  <script src="src/cards.js?v=9" defer></script>
-  <script src="src/hub.js?v=9" defer></script>
-  <script src="src/main.js?v=9" defer></script>
+  <script src="src/config.js?v=10" defer></script>
+  <script src="src/shapes.js?v=10" defer></script>
+  <script src="src/code-panel.js?v=10" defer></script>
+  <script src="src/api.js?v=10" defer></script>
+  <script src="src/splash.js?v=10" defer></script>
+  <script src="src/tools.js?v=10" defer></script>
+  <script src="src/cards.js?v=10" defer></script>
+  <script src="src/hub.js?v=10" defer></script>
+  <script src="src/main.js?v=10" defer></script>
 </body>
 </html>
