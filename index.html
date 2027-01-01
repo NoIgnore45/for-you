@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <title>для тебя ❤️</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Nunito:wght@800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="title" class="title"></div>
+
+  <div id="code" class="code">
+    <div class="code-head">
+      <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+      <span class="code-file"></span>
+    </div>
+    <div class="code-body"><div class="code-lines"></div></div>
+  </div>
+
+  <div id="message" class="message"></div>
+  <button id="replay" class="replay" type="button">↻ ещё раз</button>
+
+  <script src="src/config.js" defer></script>
+  <script src="src/shapes.js" defer></script>
+  <script src="src/code-panel.js" defer></script>
+  <script src="src/main.js" defer></script>
+</body>
+</html>

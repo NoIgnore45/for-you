@@ -1,0 +1,116 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#scene { position: fixed; inset: 0; display: block; }
+
+/* ---------- Заголовок «для тебя» ---------- */
+.title {
+  position: fixed;
+  top: calc(max(36px, 6vh) + env(safe-area-inset-top));
+  left: 0; right: 0;
+  min-height: 24px;
+  text-align: center;
+  font: 500 18px "JetBrains Mono", ui-monospace, Consolas, monospace;
+  letter-spacing: 0.06em;
+  color: #f2f2f2;
+  transition: opacity 1s ease;
+}
+.title::after {
+  content: "";
+  display: inline-block;
+  width: 1.5px; height: 1.1em;
+  margin-left: 3px;
+  vertical-align: -0.2em;
+  background: #fff;
+  animation: blink 1s steps(1) infinite;
+}
+.title.hide { opacity: 0; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ---------- Окно кода ---------- */
+.code {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  background: rgba(20, 20, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  font: 500 13px/20px "JetBrains Mono", ui-monospace, Consolas, monospace;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.code.show { opacity: 1; }
+.code-head { display: flex; align-items: center; gap: 7px; padding: 9px 12px 7px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+.code-file { margin-left: 10px; color: #8a8a94; font-size: 12px; }
+.code-body { height: 88px; overflow: hidden; padding: 4px 0; }
+.code-lines { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.code-line {
+  position: relative;
+  display: flex;
+  height: 20px;
+  padding-left: 10px;
+  white-space: pre;
+  transition: background 0.3s ease;
+}
+.code-line.active { background: linear-gradient(90deg, rgba(64, 220, 190, 0.1), rgba(255, 255, 255, 0.02)); }
+.code-line.active::before {
+  content: "";
+  position: absolute; left: 0; top: 2px; bottom: 2px;
+  width: 2px; border-radius: 2px;
+  background: #3ee0c0;
+}
+.ln { flex: none; width: 22px; margin-right: 14px; color: #55555e; text-align: right; }
+.kw { color: #ff7a9a; } .str { color: #f1d58a; } .fn { color: #8fd3ff; }
+.pn { color: #9a9aa5; } .id { color: #e8e8ee; } .num { color: #c79bff; }
+
+/* ---------- Финальное послание ---------- */
+.message {
+  position: fixed;
+  left: 0; right: 0;
+  top: 70%;
+  padding: 0 24px;
+  text-align: center;
+  font: 800 clamp(19px, 5.6vw, 28px)/1.35 Nunito, system-ui, sans-serif;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.15);
+  pointer-events: none;
+}
+.message p {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(6px);
+  transition: opacity 1.2s ease, transform 1.2s ease, filter 1.2s ease;
+}
+.message.show p { opacity: 1; transform: none; filter: none; }
+
+/* ---------- Повтор ---------- */
+.replay {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: 500 13px "JetBrains Mono", ui-monospace, monospace;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity 1s ease;
+}
+.replay.show { opacity: 0.5; pointer-events: auto; }
