@@ -137,7 +137,13 @@
   const titleEl = document.getElementById('title');
   const codeEl = document.getElementById('code');
   const messageEl = document.getElementById('message');
+  const actionsEl = document.getElementById('actions');
+  const openCardsEl = document.getElementById('open-cards');
   const replayEl = document.getElementById('replay');
+  const deckEl = document.getElementById('deck');
+
+  if (openCardsEl && CFG.cardsButton) openCardsEl.textContent = CFG.cardsButton;
+  if (openCardsEl && !(CFG.cards && CFG.cards.length)) openCardsEl.style.display = 'none';
 
   const codeLines = CFG.code || [];
   const codeTimes = codeLines.map((_, i) => (CODE_TIMES[i] != null ? CODE_TIMES[i] : 14.6 + (i - 10) * 0.4));
@@ -152,6 +158,8 @@
   const seek = parseFloat(params.get('t')) || 0;
   const speed = parseFloat(params.get('speed')) || 1;
   const paused = params.get('pause') === '1';
+  const startCards = params.get('cards') === '1' || params.has('card');
+  const startCardIdx = parseInt(params.get('card'), 10) || 0;
 
   let W = 0, H = 0, dpr = 1;
   let L = null;          // раскладка
@@ -930,7 +938,7 @@
     codeEl.classList.toggle('show', t >= T.codeShow && t < T.outro);
     code.update(t);
     messageEl.classList.toggle('show', t >= T.message);
-    replayEl.classList.toggle('show', t >= T.replay);
+    if (actionsEl) actionsEl.classList.toggle('show', t >= T.replay - 1.2);
   }
 
   function fireEvents(t) {
@@ -958,20 +966,38 @@
     starBurstDone = (at || 0) > T.shine + 1.5;
   }
 
-  function onTap(clientX, clientY) {
-    const nowT = ((performance.now() - t0) / 1000) * speed;
+  function burstAt(clientX, clientY, kind, power) {
+    if (!L) return;
+    const nowT = paused ? seek : ((performance.now() - t0) / 1000) * speed;
     const o = easeInOutCubic(prog(nowT, T.outro, T.outro + T.outroDur));
     const s = lerp(1, L.outroScale, o);
     const shift = lerp(0, L.outroTargetY - L.outroPivotY, o);
     const sx = (clientX - L.cx) / s + L.cx;
     const sy = (clientY - (L.outroPivotY + shift)) / s + L.outroPivotY;
-    for (let i = 0; i < 16; i++) spawnSpark(sx, sy, 1, 0.9, i % 3 === 0 ? 'rose' : 'gold');
+    const count = Math.round(16 * (power || 1));
+    for (let i = 0; i < count; i++) {
+      const k = kind === 'rose' ? (i % 3 === 0 ? 'gold' : 'rose') : (i % 4 === 0 ? 'rose' : 'gold');
+      spawnSpark(sx, sy, 1, 0.9 * (power || 1), k);
+    }
     ripples.push({ x: sx, y: sy, rad: 4, life: 1 });
+  }
+
+  function onTap(clientX, clientY) {
+    burstAt(clientX, clientY, 'gold', 1);
     haptic('light');
   }
 
+  const deck = deckEl && window.LoveCards && CFG.cards && CFG.cards.length
+    ? new window.LoveCards.Deck(deckEl, CFG.cards, { onSpark: burstAt, onHaptic: haptic })
+    : null;
+
   canvas.addEventListener('pointerdown', (e) => onTap(e.clientX, e.clientY));
-  replayEl.addEventListener('click', () => { haptic('soft'); restart(0); });
+  if (openCardsEl && deck) openCardsEl.addEventListener('click', () => deck.open());
+  replayEl.addEventListener('click', () => {
+    if (deck && deck.isOpen) deck.close();
+    haptic('soft');
+    restart(0);
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = performance.now();
@@ -989,9 +1015,10 @@
   function start() {
     build();
     restart(seek);
-    if (seek > 0) {
+    if (seek > 0 || startCards) {
       document.body.classList.add('instant');
       updateDom(seek);
+      if (startCards && deck) deck.open(startCardIdx);
       requestAnimationFrame(() => document.body.classList.remove('instant'));
     }
     requestAnimationFrame(frame);
