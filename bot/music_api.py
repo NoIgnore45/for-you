@@ -17,6 +17,7 @@ from pathlib import Path
 CURL = shutil.which("curl.exe") or shutil.which("curl")
 AUDIUS_HOST = "https://discoveryprovider.audius.co"
 DEFAULT_VK_UA = "VKAndroidApp/5.52-4543"
+KATE_VK_UA = "KateMobileAndroid/56 lite-460 (Android 4.4.2; SDK 19; x86; unknown Android SDK built for x86; en)"
 
 AI_SYSTEM_PROMPTS = {
     "french": (
@@ -123,12 +124,34 @@ def _normalize_vk_api_items(items: list[dict], limit: int = 15) -> list[dict]:
     return [x for x in out if x["title"]]
 
 
+def _vk_method(method: str, params: dict, vk_cfg: dict) -> tuple[dict, str]:
+    """Вызывает метод VK API, автоматически подбирая User-Agent (Kate Mobile / VK Android)."""
+    ua_pref = (vk_cfg.get("user_agent") or "").strip()
+    candidates = [u for u in (ua_pref, KATE_VK_UA, DEFAULT_VK_UA) if u]
+    # Сохраняем порядок без дублей
+    seen = set()
+    uas = [u for u in candidates if not (u in seen or seen.add(u))]
+    qs = urllib.parse.urlencode({"access_token": (vk_cfg.get("token") or "").strip(), "v": "5.131", **params})
+    url = f"https://api.vk.com/method/{method}?{qs}"
+    last_data: dict = {}
+    last_ua = uas[0]
+    for ua in uas:
+        last_ua = ua
+        data = _http_get_json(url, timeout=9, headers={"User-Agent": ua})
+        last_data = data
+        if "error" not in data:
+            return data, ua
+        code = (data.get("error") or {}).get("error_code")
+        # 5/15/25/28 — несовпадение User-Agent с типом токена, пробуем следующий UA
+        if code not in (5, 15, 25, 28):
+            break
+    return last_data, last_ua
+
+
 def search_vk(query: str, vk_cfg: dict | None, limit: int = 15) -> list[dict]:
     if not is_vk_configured(vk_cfg):
         return []
     api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
-    token = (vk_cfg.get("token") or "").strip()
-    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
 
     # Вариант 2: внешний сервер TraftG/vk-music-bot-api
     if api_url:
@@ -137,15 +160,7 @@ def search_vk(query: str, vk_cfg: dict | None, limit: int = 15) -> list[dict]:
         return _normalize_vk_api_items(data.get("items") or [], limit=limit)
 
     # Вариант 1: прямой VK Audio API (точно как в TraftG/vk-music-bot-api/app/services/vk.py)
-    qs = urllib.parse.urlencode({
-        "access_token": token,
-        "v": "5.131",
-        "q": query,
-        "count": limit,
-        "sort": 2,
-        "auto_complete": 1,
-    })
-    data = _http_get_json(f"https://api.vk.com/method/audio.search?{qs}", timeout=9, headers={"User-Agent": ua})
+    data, _ = _vk_method("audio.search", {"q": query, "count": limit, "sort": 2, "auto_complete": 1}, vk_cfg)
     if "error" in data:
         raise RuntimeError(f"VK API: {data['error'].get('error_msg', 'error')}")
     items = (data.get("response") or {}).get("items") or []
@@ -156,8 +171,6 @@ def get_vk_recommendations(vk_cfg: dict | None, track_id: str = "", query: str =
     if not is_vk_configured(vk_cfg):
         return []
     api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
-    token = (vk_cfg.get("token") or "").strip()
-    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
 
     if api_url:
         params = {"limit": limit}
@@ -169,41 +182,35 @@ def get_vk_recommendations(vk_cfg: dict | None, track_id: str = "", query: str =
         data = _http_get_json(url, timeout=10)
         return _normalize_vk_api_items(data.get("items") or [], limit=limit)
 
-    params = {"access_token": token, "v": "5.131", "count": limit}
+    params = {"count": limit}
     if track_id and re.match(r"^-?\d+_\d+$", track_id):
         params["target_audio"] = track_id
-    data = _http_get_json(
-        f"https://api.vk.com/method/audio.getRecommendations?{urllib.parse.urlencode(params)}",
-        timeout=9, headers={"User-Agent": ua},
-    )
+    data, _ = _vk_method("audio.getRecommendations", params, vk_cfg)
     if "error" in data:
-        # Если персональные рекомендации недоступны — ищем популярное, как в vk-music-bot-api
         return search_vk(query or "Top 100", vk_cfg, limit=limit)
     items = (data.get("response") or {}).get("items") or []
     return _normalize_vk_api_items(items, limit=limit)
 
 
-def resolve_vk_audio_url(vk_id: str, vk_cfg: dict | None) -> str:
+def resolve_vk_audio_url(vk_id: str, vk_cfg: dict | None) -> tuple[str, str]:
     if not re.match(r"^-?\d+_\d+$", vk_id or ""):
         raise ValueError("bad_vk_track_id")
     if not is_vk_configured(vk_cfg):
         raise RuntimeError("vk_not_configured")
 
     api_url = (vk_cfg.get("api_url") or "").strip().rstrip("/")
-    token = (vk_cfg.get("token") or "").strip()
-    ua = (vk_cfg.get("user_agent") or "").strip() or DEFAULT_VK_UA
+    ua_pref = (vk_cfg.get("user_agent") or "").strip() or KATE_VK_UA
 
     if api_url:
-        return f"{api_url}/api/music/download/{vk_id}"
+        return f"{api_url}/api/music/download/{vk_id}", ua_pref
 
-    qs = urllib.parse.urlencode({"access_token": token, "v": "5.131", "audios": vk_id})
-    data = _http_get_json(f"https://api.vk.com/method/audio.getById?{qs}", timeout=9, headers={"User-Agent": ua})
+    data, used_ua = _vk_method("audio.getById", {"audios": vk_id}, vk_cfg)
     if "error" in data:
         raise RuntimeError(f"VK getById: {data['error'].get('error_msg', 'error')}")
     items = data.get("response") or []
     if not items or not items[0].get("url"):
         raise RuntimeError("vk_track_unavailable")
-    return str(items[0]["url"])
+    return str(items[0]["url"]), used_ua
 
 
 # ---------------- Другие каталоги (Audius / Deezer / iTunes) ----------------
@@ -350,7 +357,7 @@ def download_audio_to_file(url: str, dest: Path, vk_cfg: dict | None = None) -> 
 
     if real_url.startswith("vk://"):
         vk_id = real_url[5:]
-        real_url = resolve_vk_audio_url(vk_id, vk_cfg)
+        real_url, ua = resolve_vk_audio_url(vk_id, vk_cfg)
 
     if not real_url.startswith(("http://", "https://")):
         raise ValueError("bad_audio_url")
